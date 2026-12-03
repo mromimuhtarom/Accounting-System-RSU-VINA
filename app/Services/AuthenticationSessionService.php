@@ -134,7 +134,8 @@ class AuthenticationSessionService
             'logged_out_at'=>$session->logged_out_at ? $date($session->logged_out_at) : null,
             'logout_reason'=>match ($session->logout_reason) {
                 'idle_timeout'=>'Otomatis: 2 jam tanpa aktivitas', 'manual'=>'Tombol logout',
-                'remember_expired'=>'Otomatis: sesi tersimpan sudah tidak berlaku', 'account_disabled'=>'Akun dinonaktifkan', default=>null,
+                'remember_expired'=>'Otomatis: sesi tersimpan sudah tidak berlaku', 'account_disabled'=>'Akun dinonaktifkan',
+                'password_reset'=>'Password diganti oleh IT', default=>null,
             },
             'device_name'=>$session->device_name, 'login_ip'=>$session->ip_address,
         ];
