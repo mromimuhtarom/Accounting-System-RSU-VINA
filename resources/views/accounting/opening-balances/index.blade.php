@@ -19,7 +19,7 @@
 <template data-opening-template>@include('accounting.opening-balances._row',['index'=>'__INDEX__','row'=>[]])</template>
 <div class="card" style="margin-top:18px" aria-live="polite"><p data-opening-total>Isi saldo sesuai dokumen untuk memeriksa keseimbangan.</p><p>Sistem tidak membuat angka modal atau akun penampung untuk menutup selisih. Simpan setelah total debit dan kredit sama.</p></div>
 <button class="btn primary">Simpan draft saldo awal</button></form></div>
-@push('scripts')<script src="{{ asset('public/js/opening-balances.js') }}?v=20261029" defer></script>@endpush
+@push('scripts')<script src="{{ asset('js/opening-balances.js') }}?v=20261029" defer></script>@endpush
 @else<div class="card">Draft saldo awal hanya dapat dilengkapi oleh Accounting.</div>@endcan
 @endif
 @if($balance)

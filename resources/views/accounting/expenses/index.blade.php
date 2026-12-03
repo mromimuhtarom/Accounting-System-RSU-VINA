@@ -29,17 +29,17 @@
 
 <div class="card">
     <div class="table-wrap">
-        <table>
+        <table data-sort-source="expenses">
             <thead>
                 <tr>
-                    <th>Tanggal</th>
-                    <th>No</th>
-                    <th>Jenis</th>
-                    <th>COA Pengeluaran</th>
-                    <th>Keterangan</th>
-                    <th>Kas/Bank</th>
-                    <th>Nominal</th>
-                    <th>Petugas Input</th>
+                    <th data-sort-key="date">Tanggal</th>
+                    <th data-sort-key="number">No</th>
+                    <th data-sort-key="type">Jenis</th>
+                    <th data-sort-key="account">COA Pengeluaran</th>
+                    <th data-sort-key="description">Keterangan</th>
+                    <th data-sort-key="bank">Kas/Bank</th>
+                    <th data-sort-key="amount">Nominal</th>
+                    <th data-sort-key="operator">Petugas Input</th>
                     <th>Aksi</th>
                 </tr>
             </thead>

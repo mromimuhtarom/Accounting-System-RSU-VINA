@@ -20,7 +20,7 @@ class UserController extends Controller
             $query->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"));
         }
 
-        return view('it.users.index', ['users' => $query->paginate(25)->withQueryString()]);
+        return view('it.users.index', ['users' => \App\Support\TableSort::apply($query, 'users')->paginate(25)->withQueryString()]);
     }
 
     public function create()

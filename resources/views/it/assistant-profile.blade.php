@@ -10,5 +10,5 @@
 @if($photoUrl)<p><label><input type="checkbox" name="remove_photo" value="1" @checked(old('remove_photo'))> Hapus foto dan gunakan inisial nama</label></p>@endif
 <p>Nama dan foto tersimpan untuk seluruh akun, tanpa mengubah hak akses atau kemampuan asisten. Pengguna yang masih membuka halaman lama perlu memuat ulang untuk melihat perubahan.</p>
 <button type="submit" class="btn primary">Simpan Profil Asisten</button></form></div>
-@push('scripts')<script src="{{ asset('public/js/assistant-profile.js') }}?v=20261030-1" defer></script>@endpush
+@push('scripts')<script src="{{ asset('js/assistant-profile.js') }}?v=20261030-1" defer></script>@endpush
 @endsection

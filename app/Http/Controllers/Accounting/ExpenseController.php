@@ -42,7 +42,7 @@ class ExpenseController extends Controller
         }
 
         return view('accounting.expenses.index', [
-            'expenses' => $query->paginate(10)->withQueryString(),
+            'expenses' => \App\Support\TableSort::apply($query, 'expenses')->paginate(10)->withQueryString(),
             'routePrefix' => $this->routePrefix($request),
             'isCashier' => $this->isCashier($request),
         ]);

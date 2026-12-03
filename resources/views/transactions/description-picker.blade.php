@@ -17,5 +17,5 @@
 </select>
 <small>Pilihan otomatis mengisi teks keterangan di bawah. Teks tetap bisa diubah.</small>
 @once
-@push('scripts')<script src="{{ asset('public/js/description-picker.js') }}?v=20261112" defer></script>@endpush
+@push('scripts')<script src="{{ asset('js/description-picker.js') }}?v=20261112" defer></script>@endpush
 @endonce

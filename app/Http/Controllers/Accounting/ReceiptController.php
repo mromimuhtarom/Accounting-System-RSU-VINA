@@ -48,7 +48,7 @@ class ReceiptController extends Controller
             });
         }
 
-        $page = $query->paginate(10)->withQueryString();
+        $page = \App\Support\TableSort::apply($query, 'receipts')->paginate(10)->withQueryString();
         $bpjsLinkedIds = \Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->whereIn('receipt_id', $page->getCollection()->pluck('id'))->pluck('receipt_id')->all();
 
         return view('accounting.receipts.index', [

@@ -30,4 +30,4 @@
 <label id="recipient-confirm-label" hidden><input type="checkbox" name="confirm_distinct" value="1"> Sudah diperiksa, ini penerima yang berbeda.</label>
 <div class="actions"><button class="btn primary" type="submit">Simpan Penerima</button><button class="btn" type="button" id="close-recipient-dialog">Batal</button></div>
 </form></dialog>
-@push('scripts')<script src="{{ asset('public/js/referral-recipient.js') }}" defer></script>@endpush
+@push('scripts')<script src="{{ asset('js/referral-recipient.js') }}" defer></script>@endpush

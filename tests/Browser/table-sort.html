@@ -24,6 +24,10 @@
         <thead><tr><th>Uraian</th></tr></thead>
         <tbody><tr><td><input value="B"></td></tr><tr><td><input value="A"></td></tr></tbody>
     </table>
+    <table id="database" data-sort-source="sample">
+        <thead><tr><th data-sort-key="amount">Nominal</th><th>Aksi</th></tr></thead>
+        <tbody><tr><td>Rp 500</td><td></td></tr></tbody>
+    </table>
     <table id="preview" data-sort-preview>
         <thead><tr><th>Baris Excel</th><th>Koreksi Master</th></tr></thead>
         <tbody>
@@ -60,6 +64,10 @@
         expect(!headers[1].hasAttribute('aria-sort'), 'Satu header aktif');
         expect(ledger.tFoot.textContent.trim() === 'Total', 'Total tetap di footer');
         expect(!document.querySelector('#server button, #editable button'), 'Kontrol server dan tabel input');
+        const databaseSort = document.querySelector('#database a');
+        const url = new URL(databaseSort.href);
+        expect(url.searchParams.get('sort_table') === 'sample' && url.searchParams.get('sort') === 'amount', 'Sortir database aktif meskipun hanya satu baris');
+        expect(!url.searchParams.has('page') && url.searchParams.get('q') === new URL(location.href).searchParams.get('q'), 'Hapus halaman, pertahankan filter');
         document.querySelector('#preview thead button').click();
         expect(document.querySelector('#preview tbody select').name === 'overrides[2]', 'Pilihan impor tetap mengikuti baris Excel');
         edit.click();

@@ -36,7 +36,7 @@ class FinancialPositionController extends Controller
         $query = $model::with('cashBankAccount', 'account')->where('status', 'ACTIVE')->whereDate($dateColumn, '<=', $date)
             ->when($coverage, fn ($q) => $q->whereDate($dateColumn, '>', $coverage))->whereDoesntHave('journal')
             ->when($request->boolean('unmapped'), fn ($q) => $q->whereNull('cash_bank_account_id'));
-        $transactions = $query->orderByDesc($dateColumn)->orderByDesc('id')->paginate(30)->withQueryString();
+        $transactions = \App\Support\TableSort::apply($query->orderByDesc($dateColumn)->orderByDesc('id'), 'source-'.$kind)->paginate(30)->withQueryString();
 
         return view('reports.financial-source-transactions', compact('kind', 'date', 'dateColumn', 'coverage', 'transactions'));
     }
@@ -67,7 +67,7 @@ class FinancialPositionController extends Controller
         $q = JournalLine::where('chart_account_id', $account->id)->whereHas('journal', fn ($q) => $q->where('status', 'POSTED')->whereDate('journal_date', '<=', $date));
         $sum = (clone $q)->selectRaw('SUM(debit) AS debit, SUM(credit) AS credit')->first();
         $net = LedgerAmounts::cents($sum->debit ?? 0) - LedgerAmounts::cents($sum->credit ?? 0);
-        $lines = $q->with('journal')->orderByDesc('id')->paginate(30)->withQueryString();
+        $lines = \App\Support\TableSort::apply($q->with('journal')->orderByDesc('id'), 'ledger')->paginate(30)->withQueryString();
 
         return view('reports.financial-ledger', compact('account', 'date', 'net', 'lines'));
     }

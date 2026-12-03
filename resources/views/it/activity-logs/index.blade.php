@@ -15,8 +15,8 @@
         <div class="actions" style="align-self:end"><button class="btn primary" type="submit">Tampilkan Log</button><a class="btn" href="{{ route($logRoutePrefix . '.index') }}">Reset</a></div>
     </form>
 </div>
-<div class="card"><p>{{ number_format($logs->total(), 0, ',', '.') }} aktivitas ditemukan.</p><div class="table-wrap"><table>
-    <thead><tr><th>Tanggal / Waktu (WIB)</th><th>Akun pelaku</th><th>Menu / Form</th><th>Aktivitas</th><th>Perangkat / IP</th><th>Data</th><th>Detail</th></tr></thead>
+<div class="card"><p>{{ number_format($logs->total(), 0, ',', '.') }} aktivitas ditemukan.</p><div class="table-wrap"><table data-sort-source="activity">
+    <thead><tr><th data-sort-key="date">Tanggal / Waktu (WIB)</th><th data-sort-key="actor">Akun pelaku</th><th data-sort-key="menu">Menu / Form</th><th data-sort-key="action">Aktivitas</th><th data-sort-key="device">Perangkat / IP</th><th data-sort-key="subject">Data</th><th>Detail</th></tr></thead>
     <tbody>@forelse($logs as $log)<tr>
         <td style="white-space:nowrap">{{ $log->occurred_at->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') }}</td>
         <td><strong>{{ $log->actor_name }}</strong><div>{{ $log->actor_email }}</div><div class="muted">{{ $log->actor_roles }} · Akun #{{ $log->actor_id }}</div></td>

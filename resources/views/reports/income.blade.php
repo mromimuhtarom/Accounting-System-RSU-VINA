@@ -9,19 +9,19 @@
 
 <div class="card">
     <div class="table-wrap">
-        <table>
+        <table data-sort-source="report-income">
             <thead>
                 <tr>
-                    <th>Tanggal</th>
-                    <th>No</th>
-                    <th>Kode</th>
-                    <th>Grup Laporan</th>
-                    <th>Keterangan</th>
-                    <th>N.Dokter</th>
-                    <th>HD</th>
-                    <th>RS</th>
-                    <th>Input Oleh</th>
-                    <th>Jumlah</th>
+                    <th data-sort-key="date">Tanggal</th>
+                    <th data-sort-key="number">No</th>
+                    <th data-sort-key="account">Kode</th>
+                    <th data-sort-key="report_group">Grup Laporan</th>
+                    <th data-sort-key="description">Keterangan</th>
+                    <th data-sort-key="doctor">N.Dokter</th>
+                    <th data-sort-key="hd">HD</th>
+                    <th data-sort-key="rs">RS</th>
+                    <th data-sort-key="operator">Input Oleh</th>
+                    <th data-sort-key="amount">Jumlah</th>
                 </tr>
             </thead>
             <tbody>

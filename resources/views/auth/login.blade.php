@@ -1,19 +1,19 @@
 <!doctype html>
 <html lang="id">
 <head>
-<link rel="icon" type="image/png" href="{{ asset('public/images/vina-estetica-logo.png') }}?v=20261113">
+<link rel="icon" type="image/png" href="{{ asset('images/vina-estetica-logo.png') }}?v=20261113">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#071f2d">
 <title>Accounting RSUVE</title>
-<link rel="stylesheet" href="{{ asset('public/css/accounting.css') }}?v=20261025-perf-1">
-<link rel="stylesheet" href="{{ asset('public/css/form-controls.css') }}?v=20261025-1">
-<link rel="stylesheet" href="{{ asset('public/css/usability.css') }}?v=20261029-2">
+<link rel="stylesheet" href="{{ asset('css/accounting.css') }}?v=20261025-perf-1">
+<link rel="stylesheet" href="{{ asset('css/form-controls.css') }}?v=20261025-1">
+<link rel="stylesheet" href="{{ asset('css/usability.css') }}?v=20261029-2">
 </head>
 <body>
 <div class="login-page">
     <div class="login-card">
         <div class="login-brand">
-            <img src="{{ asset('public/images/vina-estetica-logo.png') }}" alt="Logo RS. Vina Estetica">
+            <img src="{{ asset('images/vina-estetica-logo.png') }}" alt="Logo RS. Vina Estetica">
             <div><h1>{{ config('accounting.hospital_name','RS. Vina Estetica') }}</h1><p>Accounting System</p></div>
         </div>
         <h2 style="margin:0 0 6px;font-size:21px">Selamat datang</h2>
@@ -32,7 +32,7 @@
         <div class="login-foot">© {{ date('Y') }} {{ config('accounting.hospital_name','RS. Vina Estetica') }} · Accounting System</div>
     </div>
 </div>
-<script src="{{ asset('public/js/accounting-ui.js') }}?v=20261025-perf-1"></script>
-<script src="{{ asset('public/js/form-controls.js') }}?v=20261113-perf-2"></script>
+<script src="{{ asset('js/accounting-ui.js') }}?v=20261025-perf-1"></script>
+<script src="{{ asset('js/form-controls.js') }}?v=20261113-perf-2"></script>
 </body>
 </html>

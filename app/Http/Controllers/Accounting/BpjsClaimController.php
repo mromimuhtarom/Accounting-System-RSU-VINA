@@ -17,7 +17,7 @@ class BpjsClaimController extends Controller {
   if($request->filled('status'))$q->where('status',$request->status);
   $totals=BpjsClaim::selectRaw('COUNT(*) as jumlah, COALESCE(SUM(claimed_amount),0) as diajukan, COALESCE(SUM(approved_amount),0) as disetujui')->first();
   $paid=BpjsClaimPayment::sum('amount');
-  return view('accounting.bpjs.index', ['claims'=>$q->paginate(20)->withQueryString(),'totals'=>$totals,'paid'=>$paid]);
+  return view('accounting.bpjs.index', ['claims'=>\App\Support\TableSort::apply($q, 'bpjs')->paginate(20)->withQueryString(),'totals'=>$totals,'paid'=>$paid]);
  }
  public function create(){return view('accounting.bpjs.create');}
  public function store(Request $request){

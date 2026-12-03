@@ -25,7 +25,7 @@ class PatientController extends Controller
         }
 
         return view('cashier.patients.index', [
-            'patients' => $query->paginate(20)->withQueryString(),
+            'patients' => \App\Support\TableSort::apply($query, 'patients')->paginate(20)->withQueryString(),
         ]);
     }
 

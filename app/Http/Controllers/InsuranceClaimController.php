@@ -14,7 +14,7 @@ class InsuranceClaimController extends Controller {
    if($r->filled('year'))$q->where('year',$r->integer('year'));
    if($r->filled('month'))$q->where('month',$r->integer('month'));
    if($r->filled('guarantor_id'))$q->where('guarantor_id',$r->integer('guarantor_id'));
-   $claims=$q->paginate(30)->withQueryString();
+   $claims=\App\Support\TableSort::apply($q, 'claims')->paginate(30)->withQueryString();
    $totalQuery=Claim::query();
    if($r->filled('year'))$totalQuery->where('year',$r->integer('year'));
    if($r->filled('month'))$totalQuery->where('month',$r->integer('month'));

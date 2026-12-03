@@ -9,6 +9,30 @@ use PHPUnit\Framework\Attributes\TestWith;
 
 class TransactionPerformanceTest extends ExpenseAccessTest
 {
+    public function test_expense_sort_uses_all_filtered_rows_before_pagination(): void
+    {
+        $fields = ['expense_date'=>'2026-11-24', 'chart_account_id'=>ChartAccount::where('code', '5001')->value('id'),
+            'cash_bank_account_id'=>DB::table('cash_bank_accounts')->value('id'), 'created_by'=>auth()->id(),
+            'payment_method'=>'CASH', 'description'=>'Uji sortir database'];
+        foreach (range(1, 12) as $amount) {
+            DB::table('expenses')->insert($fields + ['expense_no'=>'DB-SORT-'.$amount, 'amount'=>$amount * 1000]);
+        }
+        DB::table('expenses')->insert(array_replace($fields, ['expense_no'=>'DB-SORT-OTHER', 'description'=>'Tidak cocok', 'amount'=>999999]));
+
+        $query = ['sort_table'=>'expenses', 'sort'=>'amount', 'q'=>'Uji sortir database'];
+        foreach (['asc'=>[1000, 11000], 'desc'=>[12000, 2000]] as $direction => [$first, $next]) {
+            $params = $query + ['direction'=>$direction];
+            $this->get(route('cashier.expenses.index', $params))->assertOk()
+                ->assertViewHas('expenses', fn ($page) => $page->total() === 12 && (int) $page->first()->amount === $first
+                    && str_contains($page->nextPageUrl(), 'sort=amount'));
+            $this->get(route('cashier.expenses.index', $params + ['page'=>2]))->assertOk()
+                ->assertViewHas('expenses', fn ($page) => (int) $page->first()->amount === $next);
+        }
+
+        $this->get(route('cashier.expenses.index', ['sort_table'=>'expenses', 'sort'=>['invalid'], 'direction'=>'asc']))
+            ->assertOk();
+    }
+
     public function test_master_coa_sorts_filtered_results_before_pagination(): void
     {
         $group = DB::table('financial_groups')->where('code', 'EXP_HR')->value('id');

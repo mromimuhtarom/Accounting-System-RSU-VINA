@@ -19,7 +19,7 @@ class ReferralRecipientController extends Controller
             $query->where(fn ($q) => $q->where('name', 'like', "%{$term}%")->orWhere('code', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%"));
         }
         if (in_array($request->input('active'), ['0', '1'], true)) $query->where('is_active', $request->input('active'));
-        return view('accounting.referral-recipients.index', ['recipients'=>$query->paginate(10)->withQueryString()]);
+        return view('accounting.referral-recipients.index', ['recipients'=>\App\Support\TableSort::apply($query, 'recipients')->paginate(10)->withQueryString()]);
     }
 
     public function create() { return view('accounting.referral-recipients.form', ['recipient'=>null]); }
@@ -56,7 +56,7 @@ class ReferralRecipientController extends Controller
         $rows = $summary->forRecipient($recipient)->whereBetween('expense_date', [$start->toDateString(), $end->toDateString()]);
         $stats = $summary->rows($start->toDateString(), $end->toDateString())->firstWhere('recipient_id', $recipient->id);
         return view('accounting.referral-recipients.show', ['recipient'=>$recipient, 'year'=>$year, 'month'=>$month, 'stats'=>$stats,
-            'expenses'=>$rows->with(['account', 'patient', 'receipt.patient'])->latest('expense_date')->latest('id')->paginate(10)->withQueryString()]);
+            'expenses'=>\App\Support\TableSort::apply($rows->with(['account', 'patient', 'receipt.patient'])->latest('expense_date')->latest('id'), 'recipient-expenses')->paginate(10)->withQueryString()]);
     }
 
     public function destroy(ReferralRecipient $recipient, ReferralSummary $summary)

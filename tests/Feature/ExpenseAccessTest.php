@@ -144,7 +144,7 @@ class ExpenseAccessTest extends TestCase
         $expense = $this->expense(['created_by' => $this->cashier->id]);
         $journal = $expense->journal()->firstOrFail();
         $this->get(route('cashier.expenses.edit', $expense))->assertOk()
-            ->assertSee('public/js/searchable-select.js')->assertSee('public/css/searchable-select.css');
+            ->assertSee('js/searchable-select.js')->assertSee('css/searchable-select.css');
         $newAccount = ChartAccount::create(['code' => '5002', 'name' => 'Beban baru', 'type' => 'EXPENSE', 'normal_balance' => 'DEBIT']);
         $newCash = CashBankAccount::create(['code' => 'KAS2', 'name' => 'Kas kedua', 'type' => 'CASH', 'chart_account_id' => $this->cash->chart_account_id]);
         $this->put(route('cashier.expenses.update', $expense), [

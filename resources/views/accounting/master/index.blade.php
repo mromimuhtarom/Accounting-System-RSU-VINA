@@ -156,7 +156,7 @@
         </form>
     @endif
     <div class="table-responsive">
-        <table @if($type === 'accounts') data-sort-disabled @endif>
+        <table @if($type === 'accounts') data-sort-disabled @else data-sort-source="{{ $type === 'financial-groups' ? 'financial-groups' : 'master' }}" @endif>
             <thead><tr>
                 @if($type === 'accounts')
                     @foreach(['code' => 'Code', 'name' => 'Nama', 'report_group' => 'Grup Laporan', 'status' => 'Status'] as $column => $label)
@@ -172,7 +172,7 @@
                         </th>
                     @endforeach
                 @else
-                    <th>Code</th><th>Nama</th>@if($type === 'financial-groups')<th>Jenis</th><th>Urutan</th>@endif<th>Status</th>
+                    <th data-sort-key="code">Code</th><th data-sort-key="name">Nama</th>@if($type === 'financial-groups')<th data-sort-key="type">Jenis</th><th data-sort-key="order">Urutan</th>@endif<th data-sort-key="status">Status</th>
                 @endif
                 @if($canManageMaster)<th>Aksi</th>@endif
             </tr></thead>

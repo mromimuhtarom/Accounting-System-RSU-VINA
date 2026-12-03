@@ -49,17 +49,17 @@
 
 <div class="card">
     <div class="table-wrap">
-        <table class="transaction-table">
+        <table class="transaction-table" data-sort-source="receipts">
             <thead>
                 <tr>
-                    <th>Tanggal</th>
-                    <th>Kode</th>
-                    <th>Keterangan</th>
-                    <th>Nama Dokter</th>
-                    <th>HD</th>
-                    <th>RS</th>
-                    <th>Input Oleh</th>
-                    <th>Jumlah</th>
+                    <th data-sort-key="date">Tanggal</th>
+                    <th data-sort-key="account">Kode</th>
+                    <th data-sort-key="description">Keterangan</th>
+                    <th data-sort-key="doctor">Nama Dokter</th>
+                    <th data-sort-key="hd">HD</th>
+                    <th data-sort-key="rs">RS</th>
+                    <th data-sort-key="operator">Input Oleh</th>
+                    <th data-sort-key="amount">Jumlah</th>
                     <th>Aksi</th>
                 </tr>
             </thead>

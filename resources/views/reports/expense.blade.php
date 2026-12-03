@@ -8,8 +8,8 @@
 </div>
 <div class="card">
     <div class="table-wrap">
-        <table>
-            <thead><tr><th>Tanggal</th><th>No</th><th>COA Pengeluaran</th><th>Grup Laporan</th><th>Keterangan</th><th>Nominal</th></tr></thead>
+        <table data-sort-source="report-expense">
+            <thead><tr><th data-sort-key="date">Tanggal</th><th data-sort-key="number">No</th><th data-sort-key="account">COA Pengeluaran</th><th data-sort-key="report_group">Grup Laporan</th><th data-sort-key="description">Keterangan</th><th data-sort-key="amount">Nominal</th></tr></thead>
             <tbody>
             @forelse($rows as $row)
                 @php($group = $row->account?->financialGroup)

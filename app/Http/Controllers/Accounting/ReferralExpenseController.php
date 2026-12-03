@@ -16,7 +16,7 @@ class ReferralExpenseController extends Controller
     public function index(Request $request)
     {
         $query = $this->query($request);
-        return view('accounting.referrals.index', ['referrals' => $query->paginate(10)->withQueryString()]);
+        return view('accounting.referrals.index', ['referrals' => \App\Support\TableSort::apply($query, 'referrals')->paginate(10)->withQueryString()]);
     }
 
     private function query(Request $request)

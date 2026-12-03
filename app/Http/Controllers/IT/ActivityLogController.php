@@ -36,7 +36,7 @@ class ActivityLogController extends Controller
         return view('it.activity-logs.index', [
             'isSessionLog'=>$isSessionLog,
             'logRoutePrefix'=>$isSessionLog ? 'it.session-logs' : 'it.activity-logs',
-            'logs'=>$query->orderByDesc('occurred_at')->orderByDesc('id')->paginate(20)->withQueryString(),
+            'logs'=>\App\Support\TableSort::apply($query->orderByDesc('occurred_at')->orderByDesc('id'), 'activity')->paginate(20)->withQueryString(),
             'actors'=>(clone $base)->selectRaw('actor_id, MAX(actor_name) as actor_name')->whereNotNull('actor_id')->groupBy('actor_id')->orderBy('actor_name')->get(),
             'menus'=>(clone $base)->distinct()->orderBy('menu')->pluck('menu'),
             'forms'=>(clone $base)->distinct()->orderBy('form_name')->pluck('form_name'),

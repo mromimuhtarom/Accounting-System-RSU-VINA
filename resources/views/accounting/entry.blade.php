@@ -16,5 +16,5 @@
 <div class="accounting-entry-preview" aria-live="polite" data-entry-preview>Isi akun dan nominal untuk melihat pasangan jurnal.</div>
 <p><label><input type="checkbox" name="verified" value="1" @checked(old('verified')) required> Saya sudah memeriksa bukti, tanggal, akun, dan memastikan pencatatan ini belum masuk saldo awal, transaksi lain, atau jurnal aktiva.</label></p>
 <button class="btn primary" @disabled($debitAccounts->isEmpty() || $creditAccounts->isEmpty())>Posting Pencatatan Nonkas</button></form></div>
-@push('scripts')<script src="{{ asset('public/js/accounting-entry.js') }}?v=20261030" defer></script>@endpush
+@push('scripts')<script src="{{ asset('js/accounting-entry.js') }}?v=20261030" defer></script>@endpush
 @endsection

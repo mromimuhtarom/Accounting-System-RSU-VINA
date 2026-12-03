@@ -2,6 +2,7 @@
     const fixedRows = '[data-sort-fixed], .group-row, .subtotal-row, .grand-row, .grand-result-row';
     const monthNames = 'jan feb mar apr mei jun jul agu sep okt nov des'.split(' ');
     const englishMonths = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+    const currentUrl = new URL(window.location.href);
     let collator;
 
     function sortKey(cell, kind) {
@@ -67,23 +68,25 @@
     }
 
     for (const table of document.querySelectorAll('.app-shell table:not([data-sort-disabled])')) {
+        const source = table.dataset.sortSource;
         const headers = table.tHead?.rows;
         if (headers?.length !== 1 || !table.tBodies.length) continue;
         const cells = Array.from(headers[0].cells);
         if (!cells.length || cells.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1)) continue;
-        if (!Array.from(table.tBodies).some(body => body.rows.length > 1)) continue;
+        if (!source && !Array.from(table.tBodies).some(body => body.rows.length > 1)) continue;
         if (!table.hasAttribute('data-sort-preview')
             && table.querySelector('tbody :is(input:not([type="hidden"]):not([type="checkbox"]),select,textarea)')) continue;
 
         cells.forEach((header, column) => {
             const label = header.textContent.trim();
-            if (header.tagName !== 'TH' || !label || /^(aksi|tindakan|pilih|lewati|koreksi master|lampiran|bukti|foto|qr)$/i.test(label)
+            const key = header.dataset.sortKey;
+            if (header.tagName !== 'TH' || !label || (source ? !key : /^(aksi|tindakan|pilih|lewati|koreksi master|lampiran|bukti|foto|qr)$/i.test(label))
                 || header.querySelector('a,button,input,select') || header.hasAttribute('data-sort-disabled')) return;
 
-            const button = document.createElement('button');
-            button.type = 'button';
+            const button = document.createElement(source ? 'a' : 'button');
+            if (!source) button.type = 'button';
             button.className = 'table-sort-button';
-            button.title = 'Urutkan baris pada halaman ini';
+            button.title = source ? 'Urutkan seluruh hasil' : 'Urutkan baris pada halaman ini';
             button.append(...header.childNodes);
             const arrow = document.createElement('span');
             arrow.dataset.pdfExclude = '';
@@ -92,6 +95,22 @@
             button.append(arrow);
             header.append(button);
             header.scope = 'col';
+
+            if (source) {
+                const active = currentUrl.searchParams.get('sort_table') === source && currentUrl.searchParams.get('sort') === key;
+                const direction = currentUrl.searchParams.get('direction');
+                if (active && (direction === 'asc' || direction === 'desc')) {
+                    header.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+                    arrow.textContent = direction === 'asc' ? '↑' : '↓';
+                }
+                const next = new URL(currentUrl);
+                next.searchParams.delete('page');
+                next.searchParams.set('sort_table', source);
+                next.searchParams.set('sort', key);
+                next.searchParams.set('direction', active && direction === 'asc' ? 'desc' : 'asc');
+                button.href = next.href;
+                return;
+            }
 
             const kind = header.dataset.sortType ?? (/^(kode|code|no\.?\s+(rm|transaksi)|nomor\s+(rm|transaksi))\b/i.test(label) ? 'text' : undefined);
             button.addEventListener('click', () => {

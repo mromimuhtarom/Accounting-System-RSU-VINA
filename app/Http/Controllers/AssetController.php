@@ -63,7 +63,7 @@ class AssetController extends Controller
         ")->first();
         $stats = ['Inventaris terverifikasi' => (int) $inventory->verified, 'Aktiva tetap resmi' => (int) $officialTotals->records, 'Harga perolehan tervalidasi' => $cost, 'Akumulasi penyusutan' => $acc + $dep, 'Nilai buku' => $cost - $acc - $dep, 'Belum diverifikasi' => AssetStagingRow::whereIn('status', ['READY', 'REVIEW', 'DUPLICATE', 'FAILED'])->count(), 'Inventaris rusak' => (int) $inventory->broken, 'Fasilitas / kapasitas' => (int) $inventory->facilities];
 
-        return view('assets.index', ['assets' => $q->latest()->paginate(30)->withQueryString(), 'stats' => $stats,
+        return view('assets.index', ['assets' => \App\Support\TableSort::apply($q->latest(), 'assets')->paginate(30)->withQueryString(), 'stats' => $stats,
             'assetReport' => app(AssetReporting::class)->summary(now()->year),
             'units' => Asset::where('status', 'ACTIVE')->where('inventory_type', '!=', 'FACILITY')->selectRaw('location, COUNT(*) AS total, SUM(quantity) AS units')->groupBy('location')->get(),
             'due' => Asset::where('status', 'ACTIVE')->where('calibration_required', true)->whereDate('calibration_due_at', '<=', now()->addDays(30))->orderBy('calibration_due_at')->get(),
@@ -112,7 +112,7 @@ class AssetController extends Controller
         $validated = $request->validate(['month' => 'nullable|date_format:Y-m']);
         $asset->load('stagingRow.import', 'capitalization.journal');
 
-        return view('assets.show', ['asset' => $asset, 'events' => $asset->events()->latest('event_date')->latest('id')->paginate(30)->withQueryString(),
+        return view('assets.show', ['asset' => $asset, 'events' => \App\Support\TableSort::apply($asset->events()->latest('event_date')->latest('id'), 'asset-events')->paginate(30)->withQueryString(),
             'monthlyHistory' => app(AssetMonthlyHistory::class)->forMonth($asset, $validated['month'] ?? now()->format('Y-m')),
             'accounts' => ChartAccount::where('is_active', true)->orderBy('code')->get(), 'accumulated' => $accounting->accumulated($asset) / 100,
             'audits' => DB::table('asset_audits')->where(function ($q) use ($asset) {

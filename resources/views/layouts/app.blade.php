@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="id">
 <head>
-<link rel="icon" type="image/png" href="{{ asset('public/images/vina-estetica-logo.png') }}?v=20261113">
+<link rel="icon" type="image/png" href="{{ asset('images/vina-estetica-logo.png') }}?v=20261113">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="theme-color" content="#071f2d">
-<link rel="stylesheet" href="{{ asset('public/css/asset-reports.css') }}?v=20261029">
+<link rel="stylesheet" href="{{ asset('css/asset-reports.css') }}?v=20261029">
 <title>Accounting RSUVE</title>
-<link rel="stylesheet" href="{{ asset('public/css/accounting.css') }}?v=20261025-perf-1">
-<link rel="stylesheet" href="{{ asset('public/css/form-controls.css') }}?v=20261025-1">
-<link rel="stylesheet" href="{{ asset('public/css/searchable-select.css') }}?v=20261025-1">
+<link rel="stylesheet" href="{{ asset('css/accounting.css') }}?v=20261025-perf-1">
+<link rel="stylesheet" href="{{ asset('css/form-controls.css') }}?v=20261025-1">
+<link rel="stylesheet" href="{{ asset('css/searchable-select.css') }}?v=20261025-1">
 <style>
 /* RSUVE: tombol sidebar desktop + mobile; tidak mengubah menu atau role. */
 .sidebar-toggle-btn{
@@ -46,14 +46,14 @@
     .sidebar-toggle-btn{position:relative;z-index:2}
 }
 </style>
-<link rel="stylesheet" href="{{ asset('public/css/usability.css') }}?v=20261124-sort">
-<link rel="stylesheet" href="{{ asset('public/css/system-assistant.css') }}?v=20261030-profile-1">
+<link rel="stylesheet" href="{{ asset('css/usability.css') }}?v=20261124-sort">
+<link rel="stylesheet" href="{{ asset('css/system-assistant.css') }}?v=20261030-profile-1">
 </head>
 <body>
 <a class="skip-content" href="#main-content">Lewati menu, langsung ke isi halaman</a>
 <div class="page-transition" id="pageTransition" aria-hidden="true">
     <div class="page-transition-inner">
-        <div class="transition-logo-wrap"><img src="{{ asset('public/images/vina-estetica-logo.png') }}" alt=""></div>
+        <div class="transition-logo-wrap"><img src="{{ asset('images/vina-estetica-logo.png') }}" alt=""></div>
         <div class="transition-copy">
             <strong>Vina Estetica</strong>
             <span>Accounting System</span>
@@ -66,7 +66,7 @@
     <aside class="sidebar" id="sidebar">
         <button type="button" class="sidebar-close" data-close-navigation>Tutup menu</button>
         <div class="brand">
-            <img src="{{ asset('public/images/vina-estetica-logo.png') }}" alt="Logo RS. Vina Estetica">
+            <img src="{{ asset('images/vina-estetica-logo.png') }}" alt="Logo RS. Vina Estetica">
             <div>
                 <div class="brand-title">{{ config('accounting.hospital_name', 'RS. Vina Estetica') }}</div>
                 <div class="brand-sub">Accounting System</div>
@@ -168,14 +168,14 @@
 })();
 </script>
 @include('layouts.partials.system-assistant')
-<script src="{{ asset('public/js/system-assistant.js') }}?v=20261030-profile-1" defer></script>
-<script src="{{ asset('public/js/accounting-ui.js') }}?v=20261025-perf-1"></script>
-<script src="{{ asset('public/js/searchable-select.js') }}?v=20261113-perf-2"></script>
+<script src="{{ asset('js/system-assistant.js') }}?v=20261030-profile-1" defer></script>
+<script src="{{ asset('js/accounting-ui.js') }}?v=20261025-perf-1"></script>
+<script src="{{ asset('js/searchable-select.js') }}?v=20261113-perf-2"></script>
 @stack('scripts')
-<script src="{{ asset('public/js/form-controls.js') }}?v=20261113-perf-2"></script>
-<script src="{{ asset('public/js/usability.js') }}?v=20261124-coa" defer></script>
-<script src="{{ asset('public/js/table-sort.js') }}?v=20261124" defer></script>
-<script src="{{ asset('public/js/idle-session.js') }}?v=20261114-remember"
+<script src="{{ asset('js/form-controls.js') }}?v=20261113-perf-2"></script>
+<script src="{{ asset('js/usability.js') }}?v=20261124-coa" defer></script>
+<script src="{{ asset('js/table-sort.js') }}?v=20261124-db" defer></script>
+<script src="{{ asset('js/idle-session.js') }}?v=20261114-remember"
     data-keep-signed-in="{{ session('keep_signed_in', false) ? '1' : '0' }}"
     data-activity-url="{{ route('session.activity') }}" data-logout-url="{{ route('logout') }}"
     data-login-url="{{ route('login', ['expired' => 1]) }}"

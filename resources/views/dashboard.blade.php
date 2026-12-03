@@ -87,8 +87,8 @@
         @endforeach
     </div>
 </div>
-<div class="card"><h3 class="section-title">Transaksi Penerimaan Terbaru — {{ $year }}</h3><div class="table-wrap"><table>
- <thead><tr><th>No Transaksi</th><th>Tanggal</th><th>COA</th><th>Pasien</th><th>Unit</th><th>Penjamin</th><th>Metode</th><th>Kasir</th><th>Nominal</th></tr></thead>
+<div class="card"><h3 class="section-title">Transaksi Penerimaan Terbaru — {{ $year }}</h3><div class="table-wrap"><table data-sort-source="dashboard-receipts">
+ <thead><tr><th data-sort-key="number">No Transaksi</th><th data-sort-key="date">Tanggal</th><th data-sort-key="account">COA</th><th data-sort-key="patient">Pasien</th><th data-sort-key="unit">Unit</th><th data-sort-key="guarantor">Penjamin</th><th data-sort-key="method">Metode</th><th data-sort-key="operator">Kasir</th><th data-sort-key="amount">Nominal</th></tr></thead>
  <tbody>@forelse($latestReceipts as $r)
  <tr><td><strong>{{ $r->transaction_no }}</strong></td><td>{{ $r->transaction_date?->format('d M Y') ?? '-' }}</td><td>{{ $r->account?->code ?? $r->income_code ?? '-' }}</td><td>{{ $r->patient?->name ?? $r->patient_name ?? '-' }}</td><td>{{ $r->serviceUnit?->name ?? '-' }}</td><td>{{ $r->guarantor?->name ?? 'Belum ada penjamin' }}</td><td>{{ $r->payment_method === 'TRANSFER' ? 'Transfer' . ($r->cashBankAccount ? ' · ' . $r->cashBankAccount->name : '') : ($r->payment_method ?? 'Belum diisi') }}</td><td>{{ $r->cashier?->name ?? '-' }}</td><td class="money">Rp {{ number_format($r->amount,0,',','.') }}</td></tr>
  @empty <tr><td colspan="9" class="muted">Tidak ada transaksi aktif pada tahun {{ $year }}.</td></tr>@endforelse</tbody>

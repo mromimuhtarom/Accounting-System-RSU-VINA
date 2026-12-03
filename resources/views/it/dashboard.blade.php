@@ -26,8 +26,8 @@
     <div class="field"><label for="presence-status">Status akun</label><select id="presence-status" name="status"><option value="">Semua status</option><option value="online" @selected(request('status') === 'online')>Online</option><option value="offline" @selected(request('status') === 'offline')>Offline</option></select></div>
     <div class="actions" style="align-self:end"><button class="btn primary" type="submit">Tampilkan</button><a class="btn" href="{{ route('dashboard') }}">Reset</a></div>
 </form></div>
-<div class="card"><h2 style="font-size:21px">Daftar Status Akun</h2><div class="table-wrap"><table class="it-presence-list">
-    <thead><tr><th>Akun</th><th>Role</th><th>Status</th><th>Aktivitas Terakhir (WIB)</th><th>Perangkat / IP</th></tr></thead>
+<div class="card"><h2 style="font-size:21px">Daftar Status Akun</h2><div class="table-wrap"><table class="it-presence-list" data-sort-source="online-users">
+    <thead><tr><th data-sort-key="name">Akun</th><th>Role</th><th data-sort-key="status">Status</th><th data-sort-key="login">Aktivitas Terakhir (WIB)</th><th>Perangkat / IP</th></tr></thead>
     <tbody>@forelse($users as $user)
         @php
             $isOnline = $user->is_active && $user->has_online_session;

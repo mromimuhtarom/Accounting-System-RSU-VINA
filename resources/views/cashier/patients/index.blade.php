@@ -11,7 +11,7 @@
     </form>
 </div>
 <div class="card">
-<div class="table-wrap"><table><thead><tr><th>No RM</th><th>Nama Pasien</th><th>Jenis Kelamin</th><th>Tanggal Lahir</th><th>Telepon</th><th>Aksi</th></tr></thead><tbody>
+<div class="table-wrap"><table data-sort-source="patients"><thead><tr><th data-sort-key="code">No RM</th><th data-sort-key="name">Nama Pasien</th><th data-sort-key="gender">Jenis Kelamin</th><th data-sort-key="birth">Tanggal Lahir</th><th data-sort-key="contact">Telepon</th><th>Aksi</th></tr></thead><tbody>
 @forelse($patients as $p)
 <tr>
 <td><strong>{{ $p->medical_record_no }}</strong></td><td>{{ $p->name }}</td><td>{{ $p->gender==='MALE'?'Laki-laki':($p->gender==='FEMALE'?'Perempuan':'-') }}</td><td>{{ $p->birth_date?->format('d-m-Y') ?? '-' }}</td><td>{{ $p->phone ?? '-' }}</td>

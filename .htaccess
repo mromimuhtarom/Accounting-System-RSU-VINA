@@ -5,6 +5,10 @@
 
     RewriteEngine On
 
+    # Serve public assets when Apache points at the project root.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^((?:css|images|js)/.+)$ public/$1 [L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

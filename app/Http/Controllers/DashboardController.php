@@ -88,9 +88,17 @@ class DashboardController extends Controller
             $expenseByGroup = CoaReportGroups::totals($expenseGroups, 'EXPENSE', fn ($row) => $row->code, $groups);
             $stats['expense'] = $expenseGroups->sum(fn ($row) => LedgerAmounts::cents($row->total)) / 100;
 
-            $latestReceipts = Receipt::with(['account:id,code,name','patient','serviceUnit','guarantor','cashier','cashBankAccount'])
+            $recent = Receipt::query()
                 ->where('status','ACTIVE')->whereBetween('transaction_date', $period)
-                ->orderByDesc('transaction_date')->orderByDesc('id')->limit(8)->get();
+                ->orderByDesc('transaction_date')->orderByDesc('id')->limit(8);
+            $relations = ['account:id,code,name','patient','serviceUnit','guarantor','cashier','cashBankAccount'];
+            if ($request->query('sort_table') === 'dashboard-receipts') {
+                $recent = Receipt::query()->select('receipts.*')
+                    ->joinSub($recent->select('id'), 'recent_receipts', 'recent_receipts.id', '=', 'receipts.id')
+                    ->orderByDesc('receipts.transaction_date')->orderByDesc('receipts.id');
+                \App\Support\TableSort::apply($recent, 'dashboard-receipts');
+            }
+            $latestReceipts = $recent->with($relations)->get();
         }
         $referralSummary = collect();
         if (in_array($role, ['KASIR','ACCOUNTING','ADMIN_ACCOUNTING','KEPALA_KEUANGAN','ATASAN','FINANCE','DIREKTUR','OWNER'], true)) {

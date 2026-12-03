@@ -61,17 +61,17 @@
 
 <div class="card">
     <div class="table-wrap">
-        <table>
+        <table data-sort-source="receipts">
             <thead>
                 <tr>
-                    <th>Tanggal</th>
-                    <th>Kode</th>
-                    <th>Keterangan</th>
-                    <th>N.Dokter</th>
-                    <th>HD</th>
-                    <th>RS</th>
-                    <th>Jumlah</th>
-                    <th>Petugas Kasir</th>
+                    <th data-sort-key="date">Tanggal</th>
+                    <th data-sort-key="account">Kode</th>
+                    <th data-sort-key="description">Keterangan</th>
+                    <th data-sort-key="doctor">N.Dokter</th>
+                    <th data-sort-key="hd">HD</th>
+                    <th data-sort-key="rs">RS</th>
+                    <th data-sort-key="amount">Jumlah</th>
+                    <th data-sort-key="operator">Petugas Kasir</th>
                     <th>Status Jurnal</th>
                     <th>Aksi</th>
                 </tr>

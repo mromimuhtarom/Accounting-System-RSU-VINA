@@ -140,11 +140,13 @@ class ReportController extends Controller
         $isIncome = $kind === 'income';
         $groups = FinancialGroup::where('type', $isIncome ? 'INCOME' : 'EXPENSE')
             ->where('is_active', true)->orderBy('sort_order')->get();
-        $source = $isIncome
+        $dateColumn = $isIncome ? 'transaction_date' : 'expense_date';
+        $sourceQuery = $isIncome
             ? Receipt::with(['account.financialGroup', 'guarantor', 'serviceUnit', 'cashier'])
-                ->where('status', 'ACTIVE')->whereBetween('transaction_date', [$start, $end])->get()
-            : Expense::with(['account.financialGroup'])
-                ->where('status', 'ACTIVE')->whereBetween('expense_date', [$start, $end])->get();
+            : Expense::with('account.financialGroup');
+        $sourceQuery->where('status', 'ACTIVE')->whereBetween($dateColumn, [$start, $end])
+            ->orderByDesc($dateColumn)->orderByDesc('id');
+        $source = \App\Support\TableSort::apply($sourceQuery, 'detail-'.$kind)->get();
         if ($isIncome) {
             $incomeRows = $this->incomeRowsByGroup($groups, $source);
         } else {
@@ -159,7 +161,7 @@ class ReportController extends Controller
             $id = $groupIds->has($id) ? $id : -1;
             return !$selectedGroup || $id === (int) $selectedGroup->id;
         });
-        $rows = $rows->sortByDesc(fn ($record) => ($isIncome ? $record->transaction_date : $record->expense_date) . sprintf('%012d', $record->id))->values();
+        $rows = $rows->values();
         $total = (float) $rows->sum('amount');
         $groupNames = $groups->pluck('name', 'code');
         $chartRows = $rows->groupBy(function ($record) use ($isIncome, $selectedGroup, $groupNames, $groupIds) {
@@ -188,7 +190,7 @@ class ReportController extends Controller
         $q = Receipt::with(['account.financialGroup', 'guarantor:id,category,is_bpjs', 'cashier:id,name'])->where('status', 'ACTIVE');
         $this->dateFilter($q, $r, 'transaction_date');
         $total = (clone $q)->sum('amount');
-        $rows = $q->orderBy('transaction_date')->paginate(10)->withQueryString();
+        $rows = \App\Support\TableSort::apply($q->orderBy('transaction_date'), 'report-income')->paginate(10)->withQueryString();
 
         $incomeGroupNames = FinancialGroup::where('type', 'INCOME')->where('is_active', true)->pluck('name', 'code');
         return view('reports.income', compact('rows', 'total', 'incomeGroupNames'));
@@ -199,7 +201,7 @@ class ReportController extends Controller
         $q = Expense::with('account.financialGroup')->where('status', 'ACTIVE');
         $this->dateFilter($q, $r, 'expense_date');
         $total = (clone $q)->sum('amount');
-        $rows = $q->orderBy('expense_date')->paginate(10)->withQueryString();
+        $rows = \App\Support\TableSort::apply($q->orderBy('expense_date'), 'report-expense')->paginate(10)->withQueryString();
 
         return view('reports.expense', compact('rows', 'total'));
     }

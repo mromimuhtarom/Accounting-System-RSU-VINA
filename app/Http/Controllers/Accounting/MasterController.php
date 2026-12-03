@@ -85,7 +85,7 @@ class MasterController extends Controller
             }
             $query->orderBy('chart_accounts.id');
         } else {
-            $query->orderBy($sortColumn)->orderBy('id');
+            \App\Support\TableSort::apply($query->orderBy($sortColumn)->orderBy('id'), $type === 'financial-groups' ? 'financial-groups' : 'master');
         }
 
         $items = $query->paginate(10)->withQueryString();

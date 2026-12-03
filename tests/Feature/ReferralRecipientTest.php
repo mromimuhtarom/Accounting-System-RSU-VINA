@@ -78,7 +78,8 @@ class ReferralRecipientTest extends ExpenseAccessTest
         $this->postReferral($recipient, ['expense_date'=>'2026-09-01', 'amount'=>999999]);
         $cancelled = $this->postReferral($recipient, ['amount'=>777777]);
         $cancelled->update(['status'=>'CANCELLED']);
-        $page = $this->get(route('accounting.referral-recipients.show', [$recipient, 'month'=>10,'year'=>2026]))->assertOk();
+        $page = $this->get(route('accounting.referral-recipients.show', [$recipient, 'month'=>10,'year'=>2026,
+            'sort_table'=>'recipient-expenses', 'sort'=>'procedure', 'direction'=>'desc']))->assertOk();
         $stats = $page->viewData('stats');
         $this->assertSame(3, $stats['transactions']);
         $this->assertSame(2, $stats['patients']);

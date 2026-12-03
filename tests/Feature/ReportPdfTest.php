@@ -44,6 +44,8 @@ class ReportPdfTest extends ExpenseAccessTest
 
         $dashboard = $this->get(route('dashboard', ['tahun'=>2026]))->assertOk();
         $this->assertEquals(['REV_CUSTOM'=>35000, 'REV_UNMAPPED'=>15000], $dashboard->viewData('incomeByGroup')->pluck('total', 'code')->all());
+        $this->get(route('dashboard', ['tahun'=>2026, 'sort_table'=>'dashboard-receipts', 'sort'=>'amount', 'direction'=>'asc']))
+            ->assertOk()->assertViewHas('latestReceipts', fn ($rows) => $rows->pluck('transaction_no')->all() === ['UNMAPPED', 'MATCHED']);
         foreach (['monthly'=>['month'=>10, 'year'=>2026], 'yearly'=>['year'=>2026]] as $report => $period) {
             $this->get(route('reports.'.$report, $period))->assertOk()->assertViewHas('totalIncome', 50000)
                 ->assertSee('Grup Pendapatan Uji')->assertSee('Pemasukan tanpa grup laporan');

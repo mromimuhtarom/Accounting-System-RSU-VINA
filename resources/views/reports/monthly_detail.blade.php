@@ -22,7 +22,7 @@
   <div class="rsd-track"><div class="rsd-fill" style="width:{{min(100,100*$bar['amount']/$largest)}}%;background:{{ $isIncome ? '#039d71' : '#e87955' }}"></div></div>
  @empty <p>Belum ada transaksi untuk pilihan ini.</p> @endforelse
  </div>
- <div class="rsd-card"><h3>Daftar Transaksi {{ $title }}</h3><p class="rsd-sub">Semua hasil dihitung dalam total; tabel ditampilkan 30 transaksi per halaman.</p><div class="rsd-table-wrap"><table class="rsd-table"><thead><tr><th>Tanggal</th><th>No. Transaksi</th><th>COA</th><th>Keterangan</th><th>Penjamin / Metode</th><th style="text-align:right">Nominal</th></tr></thead><tbody>
+ <div class="rsd-card"><h3>Daftar Transaksi {{ $title }}</h3><p class="rsd-sub">Semua hasil dihitung dalam total; tabel ditampilkan 30 transaksi per halaman.</p><div class="rsd-table-wrap"><table class="rsd-table" data-sort-source="detail-{{ $kind }}"><thead><tr><th data-sort-key="date">Tanggal</th><th data-sort-key="number">No. Transaksi</th><th data-sort-key="account">COA</th><th data-sort-key="description">Keterangan</th><th data-sort-key="counterparty">Penjamin / Metode</th><th data-sort-key="amount" style="text-align:right">Nominal</th></tr></thead><tbody>
  @forelse($paged as $item)
  <tr><td>{{ $isIncome ? optional($item->transaction_date)->format('d/m/Y') : optional($item->expense_date)->format('d/m/Y') }}</td>
  <td>{{ $isIncome ? $item->transaction_no : $item->expense_no }}</td>
