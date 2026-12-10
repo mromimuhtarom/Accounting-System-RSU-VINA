@@ -3,6 +3,13 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 class Receipt extends Model {
+    public const SERVICE_TYPES = [
+        'RAWAT_JALAN' => 'Rawat Jalan',
+        'RAWAT_INAP' => 'Rawat Inap',
+        'MCU' => 'MCU',
+        'LAINNYA' => 'Lainnya',
+    ];
+
     protected $fillable=['transaction_no','transaction_date','chart_account_id','income_code','doctor_name','hd','rs','patient_id','medical_record_no','patient_name','service_unit_id','guarantor_id','service_type','amount','payment_method','cash_bank_account_id','notes','cashier_id','status'];
     protected function casts():array{return ['transaction_date'=>'date','amount'=>'decimal:2'];}
 

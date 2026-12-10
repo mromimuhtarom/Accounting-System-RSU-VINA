@@ -14,8 +14,8 @@
             <div class="field"><label for="import-sheet">Nama worksheet (opsional)</label><input id="import-sheet" name="worksheet" maxlength="31" value="{{ old('worksheet') }}" placeholder="Contoh: September 2026"></div>
             <div class="field"><label for="import-header">Baris header format tabel (opsional)</label><input id="import-header" type="number" name="header_row" min="1" max="30"></div>
             @if($module === 'expenses')
-                <div class="field"><label for="import-payment">Metode pembayaran untuk kolom kosong</label><select id="import-payment" name="default_payment"><option value="">Pilih metode</option>@foreach(['CASH' => 'Tunai', 'TRANSFER' => 'Transfer', 'QRIS' => 'QRIS', 'CARD' => 'Kartu'] as $value => $label)<option value="{{ $value }}" @selected(old('default_payment') === $value)>{{ $label }}</option>@endforeach</select></div>
-                <div class="field"><label for="import-bank">Kas/Bank untuk kolom kosong</label><select id="import-bank" name="default_bank"><option value="">Pilih Kas/Bank</option>@foreach($masters['cash_bank_account_id'] as $bank)<option value="{{ $bank->id }}" @selected((string) old('default_bank') === (string) $bank->id)>{{ $bank->name }}</option>@endforeach</select></div>
+                <div class="field"><label for="import-payment">Metode pembayaran untuk kolom kosong</label><select id="import-payment" name="default_payment"><option value="">Otomatis (Tunai)</option>@foreach(['TRANSFER' => 'Transfer', 'QRIS' => 'QRIS', 'CARD' => 'Kartu'] as $value => $label)<option value="{{ $value }}" @selected(old('default_payment') === $value)>{{ $label }}</option>@endforeach</select></div>
+                <div class="field"><label for="import-bank">Kas/Bank untuk kolom kosong</label><select id="import-bank" name="default_bank"><option value="">Otomatis (Kas Utama)</option>@foreach($masters['cash_bank_account_id'] as $bank)<option value="{{ $bank->id }}" @selected((string) old('default_bank') === (string) $bank->id)>{{ $bank->name }}</option>@endforeach</select></div>
             @endif
         </div>
         <div class="actions"><button class="btn primary">Upload & Auto Mapping</button><a class="btn" href="{{ request()->url() }}?template=1">Unduh Template Excel</a>
@@ -23,6 +23,7 @@
     </form>
     @if($module !== 'referrals')
         <p>Format bulanan membaca tanggal di atas tiap grup. Isi nama tab untuk impor satu worksheet. Jika melebihi 5.000 transaksi, impor per worksheet. Baris total dan saldo awal pemasukan dilewati.</p>
+        <p>Baris dilewati sebagai duplikat jika tanggal, COA, dan keterangan semuanya sama.</p>
     @endif
     <p>Ukuran maksimal 10 MB. Format tabel memakai worksheet pertama atau yang dipilih. Gunakan ID, kode, atau nama master dan isi nominal sebagai angka. Sesi berlaku 30 menit.</p>
 </div>
@@ -38,10 +39,67 @@
         @endforeach
     </template>
 @endforeach
+@if($module === 'receipts')
+    <template id="import-master-service_type">
+        <option value="">Pilih jenis pelayanan</option>
+        @foreach(\App\Models\Receipt::SERVICE_TYPES as $value => $label)
+            <option value="{{ $value }}">{{ $label }}</option>
+        @endforeach
+    </template>
+@endif
 @php($skippedRows = array_fill_keys(request('skip', []), true))
 <form method="POST">@csrf<input type="hidden" name="token" value="{{ $token }}">
 <div class="card"><h3>Mapping Kolom</h3><div class="form-grid">@foreach($headers as $column=>$header)<div class="field"><label>Kolom {{ $column + 1 }}: {{ $header ?: '(tanpa header)' }}</label><select name="mapping[{{ $column }}]" onchange="document.getElementById('confirm-import').disabled=true"><option value="">Lewati kolom</option>@foreach($fields as $field=>$label)<option value="{{ $field }}" @selected(($mapping[$column] ?? '') === $field)>{{ explode('|',$label)[0] }} ({{ $field }})</option>@endforeach</select></div>@endforeach</div><button class="btn" name="action" value="preview">Perbarui Preview & Validasi</button></div>
-<div class="card"><h3>Preview — {{ count($preview) }} baris</h3><p>Warning perlu diperiksa. Error dan Duplicate tidak disimpan. Pilih master untuk memperbaiki relasi, lalu perbarui preview sebelum konfirmasi.</p><div class="table-wrap"><table data-sort-preview><thead><tr><th>Lewati</th><th>Baris Excel</th><th>Data Asli</th><th>Hasil Mapping</th><th>Status / Keterangan</th><th>Koreksi Master</th></tr></thead><tbody>@foreach($preview as $i=>$row)<tr><td><input type="checkbox" name="skip[]" value="{{ $i }}" @checked(isset($skippedRows[$i]))></td><td>{{ $sources[$i] ?? ($i + 1) }}</td><td>@foreach($row['raw'] as $column=>$value)<div><strong>{{ $headers[$column] ?? $column }}:</strong> {{ $value }}</div>@endforeach</td><td>@foreach($row['data'] as $field=>$value)<div>{{ $field }}: {{ $value }}</div>@endforeach</td><td><strong>{{ $row['status'] }}</strong>@foreach($row['messages'] as $message)<div>{{ $message }}</div>@endforeach</td><td>@foreach($masters as $field=>$records)<div class="field"><label>{{ explode('|',$fields[$field])[0] }}</label><select class="ss-native" data-import-master="{{ $field }}" name="overrides[{{ $i }}][{{ $field }}]" onchange="document.getElementById('confirm-import').disabled=true"><option value="">Dari Excel</option>@if($selected = ($overrides[$i][$field] ?? null))<option value="{{ $selected }}" selected>{{ $records->firstWhere('id', $selected)?->name ?? $selected }}</option>@endif</select></div>@endforeach</td></tr>@endforeach</tbody></table></div><button id="confirm-import" class="btn primary" name="action" value="confirm">Konfirmasi Import Data Valid & Warning</button></div>
+<div class="card">
+    <h3>Preview — {{ count($preview) }} baris</h3>
+    <p>Warning perlu diperiksa. Error dan Duplicate tidak disimpan. Setelah koreksi, perbarui preview sebelum konfirmasi.</p>
+    @if($module === 'receipts')
+        <p>Pilih Jenis Pelayanan per baris jika nilainya kosong atau perlu dikoreksi.</p>
+    @endif
+    <div class="table-wrap">
+        <table data-sort-preview>
+            <thead><tr><th>Lewati</th><th>Baris Excel</th><th>Data Asli</th><th>Hasil Mapping</th><th>Status / Keterangan</th><th>Koreksi Data</th></tr></thead>
+            <tbody>
+                @foreach($preview as $i => $row)
+                    <tr>
+                        <td><input type="checkbox" name="skip[]" value="{{ $i }}" @checked(isset($skippedRows[$i]))></td>
+                        <td>{{ $sources[$i] ?? ($i + 1) }}</td>
+                        <td>@foreach($row['raw'] as $column => $value)<div><strong>{{ $headers[$column] ?? $column }}:</strong> {{ $value }}</div>@endforeach</td>
+                        <td>@foreach($row['data'] as $field => $value)<div>{{ $field }}: {{ $value }}</div>@endforeach</td>
+                        <td><strong>{{ $row['status'] }}</strong>@foreach($row['messages'] as $message)<div>{{ $message }}</div>@endforeach</td>
+                        <td>
+                            @if($row['canChooseServiceType'])
+                                <div class="field">
+                                    <label for="import-service-{{ $i }}">Jenis Pelayanan</label>
+                                    <select id="import-service-{{ $i }}" class="ss-native" data-import-master="service_type"
+                                        name="overrides[{{ $i }}][service_type]" onchange="document.getElementById('confirm-import').disabled=true">
+                                        <option value="">Pilih jenis pelayanan</option>
+                                        @if($selected = ($overrides[$i]['service_type'] ?? null))
+                                            <option value="{{ $selected }}" selected>{{ \App\Models\Receipt::SERVICE_TYPES[$selected] }}</option>
+                                        @endif
+                                    </select>
+                                </div>
+                            @endif
+                            @foreach($masters as $field => $records)
+                                <div class="field">
+                                    <label>{{ explode('|', $fields[$field])[0] }}</label>
+                                    <select class="ss-native" data-import-master="{{ $field }}" name="overrides[{{ $i }}][{{ $field }}]"
+                                        onchange="document.getElementById('confirm-import').disabled=true">
+                                        <option value="">Dari Excel</option>
+                                        @if($selected = ($overrides[$i][$field] ?? null))
+                                            <option value="{{ $selected }}" selected>{{ $records->firstWhere('id', $selected)?->name ?? $selected }}</option>
+                                        @endif
+                                    </select>
+                                </div>
+                            @endforeach
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+    <button id="confirm-import" class="btn primary" name="action" value="confirm">Konfirmasi Import Data Valid & Warning</button>
+</div>
 </form>
 @endif
 @endif

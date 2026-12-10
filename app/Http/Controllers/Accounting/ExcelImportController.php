@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ExcelImportController extends Controller
@@ -41,6 +42,7 @@ class ExcelImportController extends Controller
         $token = null;
         $result = null;
         $sources = $ignoredSheets = [];
+        $defaults = [];
         $store = Cache::store('file');
         if ($request->isMethod('post')) {
             $action = $request->validate(['action' => 'required|in:upload,preview,confirm'])['action'];
@@ -54,13 +56,15 @@ class ExcelImportController extends Controller
                 ]);
                 $grouped = null;
                 $path = $options['file']->getRealPath();
-                if ($module !== 'referrals' && !$request->filled('header_row')) {
-                    $sheets = $service->read($path, multiple: true, sheet: $options['worksheet'] ?? null);
-                    $defaults = $module === 'expenses' ? [
+                if ($module === 'expenses') {
+                    $defaults = [
                         'payment_method' => $options['default_payment'] ?? null,
                         'cash_bank_account_id' => $options['default_bank'] ?? null,
-                    ] : [];
-                    $grouped = $service->groupedRows($sheets, $module, $defaults);
+                    ];
+                }
+                if ($module !== 'referrals' && !$request->filled('header_row')) {
+                    $sheets = $service->read($path, multiple: true, sheet: $options['worksheet'] ?? null);
+                    $grouped = $service->groupedRows($sheets, $module);
                     $all = reset($sheets);
                 } else {
                     $all = $service->read($path, sheet: $options['worksheet'] ?? null);
@@ -85,7 +89,7 @@ class ExcelImportController extends Controller
                 }
                 $mapping = $service->infer($headers, $rows, $module);
                 $token = (string) Str::uuid();
-                $store->put('excel-import:'.$token, ['user' => $request->user()->id, 'module' => $module, 'scope' => $scope, 'rows' => $rows, 'headers' => $headers, 'mapping' => $mapping, 'sources' => $sources, 'ignoredSheets' => $ignoredSheets], now()->addMinutes(30));
+                $store->put('excel-import:'.$token, ['user' => $request->user()->id, 'module' => $module, 'scope' => $scope, 'rows' => $rows, 'headers' => $headers, 'mapping' => $mapping, 'sources' => $sources, 'ignoredSheets' => $ignoredSheets, 'defaults' => $defaults], now()->addMinutes(30));
             } else {
                 // Keep large previews below PHP's max_input_vars limit.
                 foreach (['overrides', 'skip'] as $field) {
@@ -95,7 +99,19 @@ class ExcelImportController extends Controller
                         $request->merge([$field => $decoded]);
                     }
                 }
-                $request->validate(['token' => 'required|uuid', 'mapping' => 'required|array', 'mapping.*' => 'nullable|string', 'overrides' => 'nullable|array', 'overrides.*' => 'array', 'overrides.*.*' => 'nullable|integer', 'skip' => 'nullable|array', 'skip.*' => 'integer']);
+                $request->validate([
+                    'token' => 'required|uuid',
+                    'mapping' => 'required|array',
+                    'mapping.*' => 'nullable|string',
+                    'overrides' => 'nullable|array',
+                    'overrides.*' => 'array',
+                    'overrides.*.*' => Rule::forEach(fn ($value, $attribute) =>
+                        $module === 'receipts' && str_ends_with($attribute, '.service_type')
+                            ? ['nullable', 'string', Rule::in(array_keys(Receipt::SERVICE_TYPES))]
+                            : ['nullable', 'integer']),
+                    'skip' => 'nullable|array',
+                    'skip.*' => 'integer',
+                ]);
                 $token = $request->string('token')->toString();
                 $batch = $store->get('excel-import:'.$token);
                 abort_unless($batch && $batch['user'] === $request->user()->id && $batch['module'] === $module && ($batch['scope'] ?? null) === $scope, 419, 'Sesi impor kedaluwarsa. Unggah kembali.');
@@ -103,18 +119,19 @@ class ExcelImportController extends Controller
                 $headers = $batch['headers'];
                 $sources = $batch['sources'] ?? [];
                 $ignoredSheets = $batch['ignoredSheets'] ?? [];
+                $defaults = $batch['defaults'] ?? [];
                 $mapping = $request->input('mapping', []);
                 $overrides = $request->input('overrides', []);
                 if ($action === 'confirm') {
                     // Only confirm the exact server-side preview reviewed by this user.
                     $signature = $this->signature($mapping, $overrides);
                     abort_unless(($batch['signature'] ?? null) === $signature, 422, 'Mapping berubah. Jalankan preview kembali.');
-                    $result = $store->lock('excel-import-write', 1800)->block(10, function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides) {
+                    $result = $store->lock('excel-import-write', 1800)->block(10, function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults) {
                         abort_unless($store->has('excel-import:'.$token), 419);
                         $result = ['success' => 0, 'failed' => 0, 'skipped' => 0];
                         try {
-                            DB::transaction(function () use (&$result, $service, $module, $rows, $mapping, $overrides, $request) {
-                                $checked = $service->preview($rows, $mapping, $module, $request, $overrides);
+                            DB::transaction(function () use (&$result, $service, $module, $rows, $mapping, $overrides, $request, $defaults) {
+                                $checked = $service->preview($rows, $mapping, $module, $request, $overrides, $defaults);
                                 $skip = array_fill_keys($request->input('skip', []), true);
                                 foreach ($checked as $i => $row) {
                                     if (isset($skip[$i]) || $row['status'] === 'Duplicate') {
@@ -128,7 +145,7 @@ class ExcelImportController extends Controller
                                         continue;
                                     }
                                     $data = $row['data'];
-                                    if ($service->duplicate($data, $module)) {
+                                    if ($module === 'referrals' && $service->duplicateReferral($data)) {
                                         $result['skipped']++;
 
                                         continue;
@@ -163,7 +180,7 @@ class ExcelImportController extends Controller
                 }
             }
             if (! $result) {
-                $preview = $service->preview($rows, $mapping, $module, $request, $overrides);
+                $preview = $service->preview($rows, $mapping, $module, $request, $overrides, $defaults);
                 $batch = $store->get('excel-import:'.$token);
                 $batch['signature'] = $this->signature($mapping, $overrides);
                 $store->put('excel-import:'.$token, $batch, now()->addMinutes(30));

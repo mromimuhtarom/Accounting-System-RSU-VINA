@@ -12,6 +12,7 @@ use App\Models\Guarantor;
 use App\Models\Receipt;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
@@ -32,11 +33,11 @@ class SmartExcelImport
             'description'=>'Keterangan|Deskripsi',
             'payment_method'=>'Metode Pembayaran|Metode', 'cash_bank_account_id'=>'Kas Bank|Kas/Bank', 'expense_no'=>'Nomor Transaksi|No Transaksi',
         ];
-        $common = ['amount' => 'Nominal|Jumlah|Total|Nilai|Jumlah Bayar', 'payment_method' => 'Metode Pembayaran|Payment Method', 'cash_bank_account_id' => 'Kas Bank|Rekening|Akun Kas|Cash Bank Account', 'guarantor_id' => 'Penjamin|Guarantor', 'service_type' => 'Jenis Layanan|Service Type'];
+        $common = ['amount' => 'Nominal|Jumlah|Total|Nilai|Jumlah Bayar', 'payment_method' => 'Metode Pembayaran|Payment Method', 'cash_bank_account_id' => 'Kas Bank|Rekening|Akun Kas|Cash Bank Account', 'guarantor_id' => 'Penjamin|Guarantor', 'service_type' => 'Jenis Pelayanan|Jenis Layanan|Service Type'];
 
         return $module === 'receipts'
             ? array_merge(['transaction_date' => 'Tanggal|Tanggal Transaksi|Date', 'chart_account_id' => 'Akun|Kode COA|COA|Akun Pendapatan|Kode', 'notes' => 'Keterangan|Deskripsi|Description', 'doctor_name' => 'Dokter|N.Dokter|Nama Dokter', 'hd' => 'HD', 'rs' => 'RS', 'transaction_no' => 'Nomor Transaksi|No Transaksi|Transaction No'], $common)
-            : array_merge(['expense_date' => 'Tanggal|Tanggal Transaksi|Date', 'chart_account_id' => 'COA|Kode COA|Kode|Akun|Kategori|Kategori Pengeluaran|Category', 'description' => 'Keterangan|Deskripsi|Description', 'reference_no' => 'Referensi|No Referensi', 'expense_no' => 'Nomor Transaksi|No Transaksi|Expense No'], array_diff_key($common, array_flip(['guarantor_id', 'service_type'])));
+            : array_merge(['expense_date' => 'Tanggal|Tanggal Transaksi|Date', 'chart_account_id' => 'COA|Kode COA|Kode|Akun|Kategori|Kategori Pengeluaran|Category', 'description' => 'Keterangan|Deskripsi|Description', 'reference_no' => 'Referensi|No Referensi|Nomor Referensi', 'expense_no' => 'Nomor Transaksi|No Transaksi|Expense No'], array_diff_key($common, array_flip(['guarantor_id', 'service_type'])));
     }
 
     public function read(string $path, bool $multiple = false, ?string $sheet = null): array
@@ -89,7 +90,7 @@ class SmartExcelImport
         }
     }
 
-    public function groupedRows(array $sheets, string $module, array $defaults): ?array
+    public function groupedRows(array $sheets, string $module): ?array
     {
         $fields = $this->fields($module);
         $dateField = $module === 'receipts' ? 'transaction_date' : 'expense_date';
@@ -131,7 +132,7 @@ class SmartExcelImport
                 $sourceDate = isset($sheetYear[1]) && !str_starts_with($date, $sheetYear[1].'-')
                     ? $date.' (tahun berbeda dari worksheet)'
                     : $date;
-                $data = array_replace($defaults, [$dateField => $sourceDate]);
+                $data = [$dateField => $sourceDate];
                 foreach ($mapping as $column => $field) {
                     if (filled($raw[$column] ?? null)) {
                         $data[$field] = $raw[$column];
@@ -344,7 +345,7 @@ class SmartExcelImport
         return number_format((float) $value, 2, '.', '');
     }
 
-    public function preview(array $rows, array $mapping, string $module, Request $request, array $overrides = []): array
+    public function preview(array $rows, array $mapping, string $module, Request $request, array $overrides = [], array $defaults = []): array
     {
         $fields = $this->fields($module);
         $masters = $this->masters($module);
@@ -356,6 +357,15 @@ class SmartExcelImport
                 $records->groupBy(fn ($record) => $this->masterName($field, $record->name)),
             ];
         }
+        if ($module === 'expenses') {
+            $cash = $masters['cash_bank_account_id']->filter(fn ($account) => $account->type === 'CASH');
+            $mainCash = $cash->filter(fn ($account) => $this->normalize($account->code) === 'kasutama');
+            if ($mainCash->isEmpty()) {
+                $mainCash = $cash->filter(fn ($account) => $this->normalize($account->name) === 'kasutama');
+            }
+            $defaultPayment = $defaults['payment_method'] ?? 'CASH';
+            $defaultBank = $defaults['cash_bank_account_id'] ?? ($mainCash->count() === 1 ? $mainCash->first()->id : null);
+        }
         $controller = match ($module) {
             'expenses' => app(ExpenseController::class),
             'referrals' => app(\App\Http\Controllers\Accounting\ReferralExpenseController::class),
@@ -364,6 +374,7 @@ class SmartExcelImport
         };
         $result = [];
         $seen = [];
+        $dateField = $module === 'receipts' ? 'transaction_date' : 'expense_date';
         $mapped = array_filter($mapping, fn ($v) => $v !== null && $v !== '');
         if (count($mapped) !== count(array_unique($mapped)) || array_diff($mapped, array_keys($fields))) {
             throw ValidationException::withMessages(['mapping' => 'Setiap field hanya boleh dipetakan satu kali.']);
@@ -382,10 +393,22 @@ class SmartExcelImport
             if ($module === 'receipts' && $this->isSummary($data['notes'] ?? '', $module)) {
                 continue;
             }
+            $canChooseServiceType = false;
+            if ($module === 'receipts') {
+                $serviceType = preg_replace('/[\s-]+/u', '_', strtoupper($data['service_type'] ?? ''));
+                $canChooseServiceType = !isset(Receipt::SERVICE_TYPES[$serviceType]);
+                $data['service_type'] = ($canChooseServiceType ? ($overrides[$index]['service_type'] ?? $serviceType) : $serviceType) ?: null;
+            }
             try {
-                $dateField = $module === 'receipts' ? 'transaction_date' : 'expense_date';
                 $data[$dateField] = $this->date($data[$dateField] ?? '');
                 $data['amount'] = $this->amount($data['amount'] ?? '');
+                if ($module === 'expenses') {
+                    $data['payment_method'] ??= $defaultPayment;
+                    $data['cash_bank_account_id'] ??= $defaultBank;
+                    if ($data['cash_bank_account_id'] === null && empty($overrides[$index]['cash_bank_account_id'])) {
+                        throw new \RuntimeException('Kas Utama aktif tidak ditemukan atau ambigu. Pilih Kas/Bank untuk baris ini.');
+                    }
+                }
                 foreach ($lookup as $field => [$ids, $codes, $names]) {
                     if (($data[$field] ?? '') === '' && empty($overrides[$index][$field])) {
                         continue;
@@ -411,7 +434,7 @@ class SmartExcelImport
                     'payment_method' => ['nullable', 'in:CASH,TRANSFER,QRIS,CARD,GUARANTOR'],
                     'cash_bank_account_id' => ['nullable', 'exists:cash_bank_accounts,id'],
                     'guarantor_id' => ['nullable', 'exists:guarantors,id'],
-                    'service_type' => ['nullable', 'in:RAWAT_JALAN,RAWAT_INAP,MCU,LAINNYA'],
+                    'service_type' => ['nullable', Rule::in(array_keys(Receipt::SERVICE_TYPES))],
                     'transaction_no' => ['nullable', 'string', 'max:100'], 'expense_no' => ['nullable', 'string', 'max:100'],
                 ])->validate();
                 $data = array_merge($validated, $extra);
@@ -423,15 +446,16 @@ class SmartExcelImport
             } catch (\Throwable $e) {
                 $errors[] = $e->getMessage();
             }
-            $key = hash('sha256', json_encode($data));
-            $duplicate = ! $errors && (isset($seen[$key]) || $this->duplicate($data, $module));
-            if (! $errors) {
+            $duplicate = false;
+            if ($module === 'referrals' && !$errors) {
+                $key = hash('sha256', json_encode($data));
+                $duplicate = isset($seen[$key]) || $this->duplicateReferral($data);
                 $seen[$key] = true;
             }
-            $result[$index] = ['raw' => $raw, 'data' => $data, 'status' => $errors ? 'Error' : ($duplicate ? 'Duplicate' : ($warnings ? 'Warning' : 'Valid')), 'messages' => array_merge($errors, $warnings)];
+            $result[$index] = ['raw' => $raw, 'data' => $data, 'status' => $errors ? 'Error' : ($duplicate ? 'Duplicate' : ($warnings ? 'Warning' : 'Valid')), 'messages' => array_merge($errors, $warnings), 'canChooseServiceType' => $canChooseServiceType];
         }
 
-        return $result;
+        return $module === 'referrals' ? $result : $this->markTransactionDuplicates($result, $module);
     }
 
     private function masterName(string $field, string $name): string
@@ -439,27 +463,89 @@ class SmartExcelImport
         return $field === 'referral_recipient_id' ? \App\Models\ReferralRecipient::normalizeName($name) : $this->normalize($name);
     }
 
-    public function duplicate(array $data, string $module): bool
+    private function markTransactionDuplicates(array $rows, string $module): array
     {
         $receipt = $module === 'receipts';
         $model = $receipt ? Receipt::query() : Expense::query();
+        $date = $receipt ? 'transaction_date' : 'expense_date';
+        $description = $receipt ? 'notes' : 'description';
         $number = $receipt ? 'transaction_no' : 'expense_no';
-        if (! empty($data[$number]) && (clone $model)->where($number, $data[$number])->exists()) {
-            return true;
-        }
-        if ($module === 'referrals') {
-            foreach (['expense_date','referral_recipient_id','referral_medical_record_no','referral_procedure','amount','cash_bank_account_id'] as $key) $model->where($key, $data[$key] ?? null);
-            return $model->where('expense_type', 'REFERRAL')->exists();
-        }
-        $keys = $receipt ? ['transaction_date', 'chart_account_id', 'notes', 'amount'] : ['expense_date', 'chart_account_id', 'description', 'amount', 'cash_bank_account_id'];
-        foreach ($keys as $key) {
-            if (in_array($key, ['transaction_date', 'expense_date'], true) && isset($data[$key])) {
-                $model->whereBetween($key, [$data[$key], $data[$key].' 23:59:59.999999']);
-            } else {
-                $model->where($key, $data[$key] ?? null);
+        $dates = $accounts = $numbers = $keysByRow = $candidates = [];
+        foreach ($rows as $index => $row) {
+            if ($row['status'] === 'Error') {
+                continue;
+            }
+            $data = $row['data'];
+            $dates[$data[$date]] = true;
+            $accounts[$data['chart_account_id']] = true;
+            if (!empty($data[$number])) {
+                $numbers[$data[$number]] = $data[$number];
+            }
+            $keysByRow[$index] = $this->transactionKeys($data, $date, $description, $number);
+            foreach (array_keys($keysByRow[$index]) as $key) {
+                $candidates[$key] = true;
             }
         }
+        if (!$dates) {
+            return $rows;
+        }
 
-        return $model->exists();
+        $days = array_keys($dates);
+        $seen = [];
+        $existing = (clone $model)->toBase()->select($date, 'chart_account_id', $description)
+            ->whereIntegerInRaw('chart_account_id', array_keys($accounts))
+            ->whereBetween($date, [min($days), max($days).' 23:59:59.999999'])->cursor();
+        foreach ($existing as $record) {
+            foreach (array_keys($this->transactionKeys((array) $record, $date, $description, $number)) as $key) {
+                if (isset($candidates[$key])) {
+                    $seen[$key] = true;
+                }
+            }
+        }
+        foreach (array_chunk($numbers, 500) as $chunk) {
+            foreach ((clone $model)->whereIn($number, $chunk)->pluck($number) as $value) {
+                $seen['number:'.mb_strtolower($value)] = true;
+            }
+        }
+        foreach ($keysByRow as $index => $keys) {
+            foreach ($keys as $key => $reason) {
+                if (isset($seen[$key])) {
+                    $rows[$index]['status'] = 'Duplicate';
+                    $rows[$index]['messages'][] = $reason;
+                    continue 2;
+                }
+            }
+            $seen += array_fill_keys(array_keys($keys), true);
+        }
+
+        return $rows;
+    }
+
+    private function transactionKeys(array $data, string $date, string $description, string $number): array
+    {
+        $day = substr($data[$date], 0, 10);
+        $keys = [];
+        if (!empty($data['chart_account_id'])) {
+            $text = trim($data[$description] ?? '');
+            $keys["transaction:{$day}:{$data['chart_account_id']}:{$text}"] = 'Tanggal, COA, dan keterangan sama.';
+        }
+        if (!empty($data[$number])) {
+            $keys['number:'.mb_strtolower($data[$number])] = 'Nomor transaksi sama.';
+        }
+
+        return $keys;
+    }
+
+    public function duplicateReferral(array $data): bool
+    {
+        if (!empty($data['expense_no']) && Expense::where('expense_no', $data['expense_no'])->exists()) {
+            return true;
+        }
+        $query = Expense::where('expense_type', 'REFERRAL');
+        foreach (['expense_date', 'referral_recipient_id', 'referral_medical_record_no', 'referral_procedure', 'amount', 'cash_bank_account_id'] as $key) {
+            $query->where($key, $data[$key] ?? null);
+        }
+
+        return $query->exists();
     }
 }
