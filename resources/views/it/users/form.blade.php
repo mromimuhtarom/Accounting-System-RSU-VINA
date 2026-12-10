@@ -1,7 +1,4 @@
 <form method="POST" action="{{ $action }}">@csrf @if($method==='PUT')@method('PUT')@endif
-@if($managedUser?->login_locked_at)
-    <p role="status">Login diblokir karena percobaan gagal berulang. Pilih status Aktif dan masukkan password baru untuk membuka blokir.</p>
-@endif
 <div class="form-grid">
 <div class="field"><label>Nama</label><input name="name" value="{{ old('name',$managedUser?->name) }}" required></div>
 <div class="field"><label>Email</label><input type="email" name="email" value="{{ old('email',$managedUser?->email) }}" required></div>

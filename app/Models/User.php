@@ -12,29 +12,9 @@ class User extends Authenticatable
 
     protected $fillable = ['name', 'email', 'password', 'is_active', 'last_login_at'];
     protected $hidden = ['password', 'remember_token'];
-    protected function casts(): array
-    {
-        return [
-            'email_verified_at' => 'datetime',
-            'last_login_at' => 'datetime',
-            'first_failed_login_at' => 'datetime',
-            'login_locked_at' => 'datetime',
-            'password' => 'hashed',
-            'is_active' => 'boolean',
-        ];
-    }
+    protected function casts(): array { return ['email_verified_at'=>'datetime','last_login_at'=>'datetime','password'=>'hashed','is_active'=>'boolean']; }
 
     public function roles() { return $this->belongsToMany(Role::class, 'user_roles'); }
-
-    public function clearLoginLock(): void
-    {
-        $this->forceFill([
-            'failed_login_attempts' => 0,
-            'first_failed_login_at' => null,
-            'login_locked_at' => null,
-        ]);
-    }
-
     public function authenticationSessions() { return $this->hasMany(AuthenticationSession::class, 'actor_id'); }
     public function latestAuthenticationSession() { return $this->hasOne(AuthenticationSession::class, 'actor_id')->ofMany(['last_activity_at'=>'max','id'=>'max']); }
 

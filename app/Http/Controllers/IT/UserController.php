@@ -8,9 +8,6 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
@@ -64,26 +61,8 @@ class UserController extends Controller
             return back()->withErrors(['is_active' => 'Akun IT yang sedang digunakan tidak dapat dinonaktifkan sendiri.']);
         }
 
-        DB::transaction(function () use ($user, $payload, $data, $request) {
-            $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
-            if ($user->login_locked_at !== null && $payload['is_active']) {
-                if (empty($data['password']) || Hash::check($data['password'], $user->password)) {
-                    throw ValidationException::withMessages([
-                        'password' => 'Masukkan password baru yang berbeda untuk membuka blokir login.',
-                    ]);
-                }
-
-                $user->clearLoginLock();
-                $user->setRememberToken(Str::random(60));
-                $activeSessions = $user->authenticationSessions()->whereNull('logged_out_at');
-                if ($request->user()->is($user) && $request->session()->has('authentication_session_id')) {
-                    $activeSessions->whereKeyNot($request->session()->get('authentication_session_id'));
-                }
-                $activeSessions->update(['logged_out_at' => now('UTC'), 'logout_reason' => 'password_reset']);
-            }
-            $user->fill($payload)->save();
-            $this->syncRoles($user, $data['role_ids']);
-        });
+        $user->update($payload);
+        $this->syncRoles($user, $data['role_ids']);
 
         return redirect()->route('it.users.index')->with('success', 'Akun berhasil diperbarui.');
     }

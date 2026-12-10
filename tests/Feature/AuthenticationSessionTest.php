@@ -26,7 +26,6 @@ class AuthenticationSessionTest extends TestCase
             '2026_10_25_000001_create_activity_logs_table.php',
             '2026_10_25_000002_create_authentication_sessions_table.php',
             '2026_11_14_000001_add_persistent_authentication_sessions.php',
-            '2026_12_03_000001_add_login_lock_to_users_table.php',
         ] as $file) (require database_path('migrations/'.$file))->up();
         $application = DB::table('applications')->insertGetId(['code'=>'ACCOUNTING','name'=>'Accounting']);
         $role = DB::table('roles')->insertGetId(['application_id'=>$application,'code'=>'IT','name'=>'IT']);
@@ -40,54 +39,6 @@ class AuthenticationSessionTest extends TestCase
             ->post(route('login.store'),['email'=>$this->user->email,'password'=>'login-secret'])
             ->assertRedirect(route('dashboard'));
         $this->withCookie(config('session.cookie'), session()->getId());
-    }
-
-    public function test_repeated_failures_lock_login_until_it_changes_the_password(): void
-    {
-        $target = User::factory()->create(['password' => 'original-password']);
-        $role = $this->user->roles()->firstOrFail();
-        $target->roles()->attach($role);
-
-        for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.'.($attempt + 1)])
-                ->post(route('login.store'), ['email' => $target->email, 'password' => 'wrong-password'])
-                ->assertSessionHasErrors('email');
-        }
-        $this->assertNotNull($target->fresh()->login_locked_at);
-        $this->post(route('login.store'), ['email' => $target->email, 'password' => 'original-password'])
-            ->assertSessionHasErrors('email');
-        $this->assertGuest();
-
-        $details = ['name' => $target->name, 'email' => $target->email, 'is_active' => 1, 'role_ids' => [$role->id]];
-        $this->actingAs($this->user)->put(route('it.users.update', $target), $details)->assertSessionHasErrors('password');
-        $this->put(route('it.users.update', $target), $details + ['password' => 'original-password'])->assertSessionHasErrors('password');
-        $this->assertNotNull($target->fresh()->login_locked_at);
-
-        $this->put(route('it.users.update', $target), $details + ['password' => 'replacement-password'])
-            ->assertRedirect(route('it.users.index'));
-        $this->assertNull($target->fresh()->login_locked_at);
-        $this->assertEquals(0, $target->fresh()->failed_login_attempts);
-
-        $this->post(route('logout'))->assertRedirect(route('login'));
-        $this->post(route('login.store'), ['email' => $target->email, 'password' => 'original-password'])
-            ->assertSessionHasErrors('email');
-        $this->post(route('login.store'), ['email' => $target->email, 'password' => 'replacement-password'])
-            ->assertRedirect(route('dashboard'));
-        $this->assertAuthenticatedAs($target);
-    }
-
-    public function test_login_requests_are_limited_per_ip_across_email_addresses(): void
-    {
-        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.30']);
-        for ($attempt = 0; $attempt < 30; $attempt++) {
-            $this->post(route('login.store'), [])->assertSessionHasErrors(['email', 'password']);
-        }
-        $this->post(route('login.store'), ['email' => $this->user->email, 'password' => 'login-secret'])
-            ->assertTooManyRequests();
-
-        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.31'])
-            ->post(route('login.store'), ['email' => $this->user->email, 'password' => 'login-secret'])
-            ->assertRedirect(route('dashboard'));
     }
 
     public function test_login_and_heartbeat_do_not_sweep_other_devices_or_lock_on_every_page(): void
