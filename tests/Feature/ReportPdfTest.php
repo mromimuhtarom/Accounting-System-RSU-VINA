@@ -47,6 +47,7 @@ class ReportPdfTest extends ExpenseAccessTest
             ['reports.income.excel', [], ['September 2026', 'Oktober 2026', 'November 2026']],
             ['reports.income.excel', $filters, ['Oktober 2026', 'November 2026']],
             ['excel.receipts.monthly', $filters, ['Oktober 2026', 'November 2026']],
+            ['excel.receipts', $filters, ['Oktober 2026', 'November 2026']],
             ['reports.income.excel', ['search' => 'tidak ditemukan'], ['Pemasukan']],
         ] as [$route, $query, $names]) {
             $response = $this->get(route($route, $query + ['page' => 2]))
@@ -118,6 +119,7 @@ class ReportPdfTest extends ExpenseAccessTest
             ['reports.expense.excel', [], ['September 2026', 'Oktober 2026', 'November 2026']],
             ['reports.expense.excel', ['q' => 'tidak ditemukan'], ['Pengeluaran']],
             ['excel.expenses.monthly', ['q' => 'Beban', 'date_to' => '2026-09-30'], ['September 2026']],
+            ['excel.expenses', ['q' => 'Beban', 'date_to' => '2026-09-30'], ['September 2026']],
         ] as [$route, $query, $sheetNames]) {
             $response = $this->get(route($route, $query + ['page' => 2]))
                 ->assertOk()->assertDownload('Laporan_Pengeluaran.xlsx');
@@ -137,7 +139,7 @@ class ReportPdfTest extends ExpenseAccessTest
                     $this->assertEquals(10, $book->getSheet(1)->getCell('C9')->getCalculatedValue());
                 } elseif ($query === []) {
                     $this->assertEquals(225.75, $book->getSheet(1)->getCell('C15')->getCalculatedValue());
-                } elseif ($route === 'excel.expenses.monthly') {
+                } elseif ($route !== 'reports.expense.excel') {
                     $this->assertEquals(25, $book->getSheet(0)->getCell('C9')->getCalculatedValue());
                 } else {
                     $this->assertSame('Belum ada data pengeluaran.', $book->getSheet(0)->getCell('A4')->getValue());

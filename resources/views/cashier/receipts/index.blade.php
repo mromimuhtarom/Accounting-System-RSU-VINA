@@ -9,8 +9,7 @@
     </div>
     <a class="btn primary" href="{{ route($routePrefix . '.create') }}">＋ Input Pemasukan</a>
     @unless($isInsurance)
-    <a class="btn" href="{{ route('excel.receipts.monthly', request()->only(['date_from', 'date_to', 'account_id', 'cashier_id', 'search'])) }}">Export Excel Bulanan</a>
-    <a class="btn" href="{{ route('excel.receipts', request()->except('page')) }}">Export Excel Rincian</a>
+    <a class="btn" href="{{ route('excel.receipts', request()->only(['date_from', 'date_to', 'account_id', 'cashier_id', 'search'])) }}">Export Excel Bulanan</a>
     @endunless
 </div>
 

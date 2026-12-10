@@ -6,8 +6,7 @@
         <h2 style="flex:1">Pengeluaran Umum</h2>
 
         <a class="btn primary" href="{{ route($routePrefix . '.create') }}">Tambah Pengeluaran</a>
-        <a class="btn" href="{{ route('excel.expenses.monthly', request()->only(['date_from', 'date_to', 'q'])) }}">Export Excel Bulanan</a>
-        <a class="btn" href="{{ route('excel.expenses', request()->except('page')) }}">Export Excel Rincian</a>
+        <a class="btn" href="{{ route('excel.expenses', request()->only(['date_from', 'date_to', 'q'])) }}">Export Excel Bulanan</a>
     </div>
 </div>
 

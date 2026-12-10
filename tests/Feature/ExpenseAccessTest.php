@@ -190,7 +190,7 @@ class ExpenseAccessTest extends TestCase
     public function test_cashier_export_includes_other_users_expenses(): void
     {
         $expense = $this->expense();
-        $response = $this->get(route('excel.expenses'))->assertOk();
+        $response = $this->get(route('excel.expenses.detail'))->assertOk();
         $path = $response->baseResponse->getFile()->getPathname();
         $zip = new \ZipArchive();
         try {
@@ -490,7 +490,7 @@ class ExpenseAccessTest extends TestCase
     public function test_receipt_export_uses_sequence_instead_of_transaction_code(): void
     {
         $receipt = $this->receipt($this->owner->id);
-        $response = $this->get(route('excel.receipts'))->assertOk();
+        $response = $this->get(route('excel.receipts.detail'))->assertOk();
         $path = $response->baseResponse->getFile()->getPathname();
         $zip = new \ZipArchive();
         $this->assertTrue($zip->open($path));
