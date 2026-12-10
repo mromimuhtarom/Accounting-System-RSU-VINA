@@ -10,7 +10,6 @@ use App\Models\Receipt;
 use App\Services\FinancialPosition;
 use App\Services\FinancialSources;
 use App\Services\LedgerAmounts;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
@@ -34,10 +33,8 @@ class FinancialPositionController extends Controller
         [$model,$dateColumn] = $kind === 'receipts' ? [Receipt::class, 'transaction_date'] : [Expense::class, 'expense_date'];
         $opening = Schema::hasTable('opening_balances') ? OpeningBalance::where('status', 'POSTED')->first() : null;
         $coverage = $opening && $opening->balance_date->format('Y-m-d') <= $date ? $opening->balance_date->format('Y-m-d') : null;
-        $nextDay = CarbonImmutable::parse($date)->addDay()->toDateString();
-        $query = $model::with('cashBankAccount', 'account')->where('status', 'ACTIVE')->where($dateColumn, '<', $nextDay)
-            ->when($coverage, fn ($q) => $q->where($dateColumn, '>=', CarbonImmutable::parse($coverage)->addDay()->toDateString()))
-            ->whereDoesntHave('journal')
+        $query = $model::with('cashBankAccount', 'account')->where('status', 'ACTIVE')->whereDate($dateColumn, '<=', $date)
+            ->when($coverage, fn ($q) => $q->whereDate($dateColumn, '>', $coverage))->whereDoesntHave('journal')
             ->when($request->boolean('unmapped'), fn ($q) => $q->whereNull('cash_bank_account_id'));
         $transactions = \App\Support\TableSort::apply($query->orderByDesc($dateColumn)->orderByDesc('id'), 'source-'.$kind)->paginate(30)->withQueryString();
 
@@ -67,9 +64,7 @@ class FinancialPositionController extends Controller
     {
         Gate::authorize('viewAny', OpeningBalance::class);
         $date = $this->date($request);
-        $nextDay = CarbonImmutable::parse($date)->addDay()->toDateString();
-        $q = JournalLine::where('chart_account_id', $account->id)
-            ->whereHas('journal', fn ($q) => $q->where('status', 'POSTED')->where('journal_date', '<', $nextDay));
+        $q = JournalLine::where('chart_account_id', $account->id)->whereHas('journal', fn ($q) => $q->where('status', 'POSTED')->whereDate('journal_date', '<=', $date));
         $sum = (clone $q)->selectRaw('SUM(debit) AS debit, SUM(credit) AS credit')->first();
         $net = LedgerAmounts::cents($sum->debit ?? 0) - LedgerAmounts::cents($sum->credit ?? 0);
         $lines = \App\Support\TableSort::apply($q->with('journal')->orderByDesc('id'), 'ledger')->paginate(30)->withQueryString();

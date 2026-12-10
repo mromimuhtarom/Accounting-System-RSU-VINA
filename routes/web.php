@@ -59,7 +59,7 @@ Route::get('/', fn () => redirect()->route('login'));
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
-    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:30,1,login:')->name('login.store');
+    Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 });
 
 Route::middleware('auth')->group(function () {

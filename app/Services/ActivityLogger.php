@@ -21,10 +21,7 @@ class ActivityLogger
     {
         $actor = auth()->user();
         if (!$actor) return;
-        $changed = array_values(array_diff($changed, [
-            'updated_at', 'created_at', 'last_login_at', 'remember_token',
-            'failed_login_attempts', 'first_failed_login_at',
-        ]));
+        $changed = array_values(array_diff($changed, ['updated_at', 'created_at', 'last_login_at', 'remember_token']));
         if ($action === 'updated' && $changed === []) return;
         $lookup = app(RequestDatabaseLookup::class);
         if (!$lookup->hasTable('activity_logs')) return;
@@ -59,7 +56,7 @@ class ActivityLogger
     private function snapshot(?array $attributes): ?array
     {
         if ($attributes === null) return null;
-        foreach (['remember_token', 'last_login_at', 'failed_login_attempts', 'first_failed_login_at', 'two_factor_secret', 'two_factor_recovery_codes'] as $secret) unset($attributes[$secret]);
+        foreach (['remember_token', 'last_login_at', 'two_factor_secret', 'two_factor_recovery_codes'] as $secret) unset($attributes[$secret]);
         if (array_key_exists('password', $attributes)) $attributes['password'] = '[Disembunyikan]';
         $references = [
             'created_by'=>['users','name'], 'updated_by'=>['users','name'], 'cashier_id'=>['users','name'],

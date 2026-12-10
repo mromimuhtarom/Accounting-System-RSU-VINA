@@ -15,8 +15,7 @@ class ExpireIdleSession
         // Global expiry logging is handled by sessions:expire-log (scheduled every
         // minute), rather than making each cashier request sweep every user's sessions.
         if (Auth::check()) {
-            $restoreFailed = Auth::viaRemember()
-                && ($request->user()->login_locked_at !== null || !$sessions->restorePersistent($request));
+            $restoreFailed = Auth::viaRemember() && !$sessions->restorePersistent($request);
             $keepSignedIn = (bool) $request->session()->get('keep_signed_in', false);
             $lastActivity = $request->session()->get('last_activity_at');
             $timeout = (int) config('session.lifetime', 120) * 60;
