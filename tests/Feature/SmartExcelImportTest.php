@@ -95,7 +95,8 @@ class SmartExcelImportTest extends ExpenseAccessTest
         $this->assertSame('150000.50', Expense::firstOrFail()->amount);
         $this->assertNotNull(Expense::first()->journal);
         $this->upload($this->expenseRows())->assertOk()->assertSee('Duplicate');
-        $this->post(route('accounting.excel-import', ['module' => 'expenses']), $payload)->assertStatus(419);
+        $this->post(route('accounting.excel-import', ['module' => 'expenses']), $payload)->assertStatus(419)
+            ->assertSee('Lanjutkan Draf Impor');
     }
 
     public function test_smart_excel_xls_receipts_manual_mapping_and_skip(): void
@@ -203,15 +204,16 @@ class SmartExcelImportTest extends ExpenseAccessTest
             $book = IOFactory::load($path);
             $sheet = $book->getActiveSheet();
             $this->assertSame(['Kode', 'Keterangan', 'Jumlah'], $sheet->rangeToArray('A5:C5')[0]);
-            $sheet->fromArray([['5001', 'Pembelian', 150000], [null, null, '=SUM(C6:C6)']], null, 'A6');
+            $sheet->fromArray([['5001', 'Pembelian', 150000], [null, null, '=SUM(C6:C6)'], ['5001', 'Pembelian', 150000]], null, 'A6');
             IOFactory::createWriter($book, 'Xlsx')->save($path);
             $preview = $this->post($url, ['action' => 'upload', 'worksheet' => $sheet->getTitle(),
                 'file' => new UploadedFile($path, 'pengeluaran.xlsx', null, null, true),
             ])->assertOk();
-            $this->assertCount(1, $preview->viewData('preview'));
+            $this->assertCount(2, $preview->viewData('preview'));
+            $preview->assertSee('Cocok dengan baris Excel '.$sheet->getTitle().' · 6 dalam file ini.');
             $this->post($url, ['action' => 'confirm', 'token' => $preview->viewData('token'),
                 'mapping' => $preview->viewData('mapping'),
-            ])->assertOk()->assertViewHas('result', ['success' => 1, 'failed' => 0, 'skipped' => 0]);
+            ])->assertOk()->assertViewHas('result', ['success' => 1, 'failed' => 0, 'skipped' => 1]);
             $expense = Expense::firstOrFail();
             $this->assertSame('150000.00', $expense->amount);
             $this->assertSame('CASH', $expense->payment_method);
@@ -274,7 +276,15 @@ class SmartExcelImportTest extends ExpenseAccessTest
         for ($i = 1; $i <= 22; $i++) {
             $rows[] = ['2026-10-25', '5001', "Baris pengeluaran {$i}", 100, 'REFERENSI-LAMA'];
         }
-        $preview = $this->upload($rows)->assertOk()->assertSee('Halaman 1 dari 2')
+        DB::enableQueryLog();
+        try {
+            $preview = $this->upload($rows);
+            $queries = array_column(DB::getQueryLog(), 'query');
+        } finally {
+            DB::disableQueryLog();
+        }
+        $this->assertCount(1, array_filter($queries, fn ($query) => str_contains($query, 'from "cash_bank_accounts"')));
+        $preview->assertOk()->assertSee('Halaman 1 dari 2')
             ->assertSee('<dialog id="expense-import-editor"', false)
             ->assertSee('<template id="expense-edit-template-1">', false)
             ->assertDontSee('id="expense-edit-template-21"', false)
@@ -296,6 +306,19 @@ class SmartExcelImportTest extends ExpenseAccessTest
         $pageTwo = $this->post($url.'?preview_page=2', $payload + $firstPageEdits + ['action' => 'page'])
             ->assertOk()->assertSee('Halaman 2 dari 2')->assertSee('Baris pengeluaran 21')->assertDontSee('Keterangan dikoreksi');
         $this->assertSame([21, 22], array_keys($pageTwo->viewData('visiblePreview')));
+
+        $user = auth()->user();
+        $this->travel(45)->minutes();
+        auth()->logout();
+        $this->flushSession();
+        $this->get($url.'?resume=1')->assertRedirect(route('login'));
+        $this->actingAs($user)->get($url)->assertOk()->assertSee('Lanjutkan Draf Impor');
+        $resumed = $this->get($url.'?resume=1')->assertOk()->assertSee('Halaman 2 dari 2');
+        $this->assertSame($payload['token'], $resumed->viewData('token'));
+        $this->assertSame('Keterangan dikoreksi', $resumed->viewData('preview')[1]['data']['description']);
+        $this->assertEquals([2], $resumed->viewData('skipped'));
+        $this->assertDatabaseCount('expenses', 0);
+
         $this->post($url.'?preview_page=1', $payload + [
             'action' => 'page', 'preview_from' => 2, 'overrides_json' => json_encode([21 => ['amount' => '2.500,75']]), 'skip_json' => '[]',
         ])->assertOk()->assertSee('Keterangan dikoreksi')->assertSee('1234567.89');
@@ -308,6 +331,7 @@ class SmartExcelImportTest extends ExpenseAccessTest
         $this->assertSame('2026-10-26', Expense::where('expense_no', 'EXP-KOREKSI')->firstOrFail()->expense_date->toDateString());
         $this->assertDatabaseHas('expenses', ['description' => 'Baris pengeluaran 21', 'amount' => 2500.75]);
         $this->assertDatabaseMissing('expenses', ['description' => 'Baris pengeluaran 2']);
+        $this->get($url.'?resume=1')->assertRedirect($url)->assertSessionHas('import_notice');
     }
 
     public function test_smart_excel_atomic_rollback_and_mapping_change_guard(): void
@@ -386,15 +410,18 @@ class SmartExcelImportTest extends ExpenseAccessTest
             ];
             if ($module === 'expenses') {
                 $rows[] = ['2026-10-25', $first, 'Transaksi lama', '100,01', 'CASH', 'KAS'];
-                $rows[] = ['2026-10-25', $first, 'Keterangan lain, nominal sama', 100, 'CASH', 'KAS'];
+                $rows[] = ['2026-10-25', $first, 'Transaksi lama a/n Pasien A', 100, 'CASH', 'KAS'];
+                $rows[] = ['2026-10-25', $first, 'Transaksi lama a/n Pasien B', 100, 'CASH', 'KAS'];
+                $rows[] = ['2026-10-25', $first, 'Transaksi lama a/n Pasien B', 100, 'CASH', 'KAS'];
             }
             $preview = $this->upload($rows, $module)->assertOk();
             $expected = ['Valid', 'Valid', 'Duplicate', 'Valid', 'Valid', 'Valid', 'Valid', 'Duplicate'];
             $reason = 'Tanggal, COA, dan keterangan sama.';
             if ($module === 'expenses') {
-                $expected = [...$expected, 'Valid', 'Valid'];
+                $expected = [...$expected, 'Valid', 'Valid', 'Valid', 'Duplicate'];
                 $reason = 'Tanggal, COA, keterangan, dan nominal sama.';
-                $this->assertContains('Cocok dengan baris sebelumnya dalam file ini.', $preview->viewData('preview')[3]['messages']);
+                $this->assertContains('Cocok dengan baris Excel 3 dalam file ini.', $preview->viewData('preview')[3]['messages']);
+                $this->assertContains('Cocok dengan baris Excel 12 dalam file ini.', $preview->viewData('preview')[12]['messages']);
                 $this->assertContains('Cocok dengan transaksi yang sudah tersimpan.', $preview->viewData('preview')[8]['messages']);
             }
             $this->assertSame($expected, array_values(array_column($preview->viewData('preview'), 'status')));
@@ -407,8 +434,8 @@ class SmartExcelImportTest extends ExpenseAccessTest
             ])->assertOk()->assertViewHas('result', ['success' => 1, 'failed' => 0, 'skipped' => 0]);
             $this->post($url, ['action' => 'confirm', 'token' => $preview->viewData('token'),
                 'mapping' => $preview->viewData('mapping'),
-            ])->assertOk()->assertViewHas('result', ['success' => $module === 'expenses' ? 7 : 5, 'failed' => 0, 'skipped' => 3]);
-            $this->assertDatabaseCount($module, $module === 'expenses' ? 9 : 7);
+            ])->assertOk()->assertViewHas('result', ['success' => $module === 'expenses' ? 8 : 5, 'failed' => 0, 'skipped' => $module === 'expenses' ? 4 : 3]);
+            $this->assertDatabaseCount($module, $module === 'expenses' ? 10 : 7);
             if ($module === 'expenses') {
                 $this->assertDatabaseHas('expenses', ['description' => 'Transaksi lama', 'amount' => 100.01]);
             }

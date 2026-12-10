@@ -346,10 +346,10 @@ class SmartExcelImport
         return number_format((float) $value, 2, '.', '');
     }
 
-    public function preview(array $rows, array $mapping, string $module, Request $request, array $overrides = [], array $defaults = []): array
+    public function preview(array $rows, array $mapping, string $module, Request $request, array $overrides = [], array $defaults = [], array $sources = [], ?array $masters = null): array
     {
         $fields = $this->fields($module);
-        $masters = $this->masters($module);
+        $masters ??= $this->masters($module);
         $lookup = [];
         foreach ($masters as $field => $records) {
             $lookup[$field] = [
@@ -472,7 +472,7 @@ class SmartExcelImport
             $result[$index] = ['raw' => $raw, 'data' => $data, 'status' => $errors ? 'Error' : ($duplicate ? 'Duplicate' : ($warnings ? 'Warning' : 'Valid')), 'messages' => array_merge($errors, $warnings), 'canChooseServiceType' => $canChooseServiceType];
         }
 
-        return $module === 'referrals' ? $result : $this->markTransactionDuplicates($result, $module);
+        return $module === 'referrals' ? $result : $this->markTransactionDuplicates($result, $module, $sources);
     }
 
     private function masterName(string $field, string $name): string
@@ -480,7 +480,7 @@ class SmartExcelImport
         return $field === 'referral_recipient_id' ? \App\Models\ReferralRecipient::normalizeName($name) : $this->normalize($name);
     }
 
-    private function markTransactionDuplicates(array $rows, string $module): array
+    private function markTransactionDuplicates(array $rows, string $module, array $sources): array
     {
         $receipt = $module === 'receipts';
         $model = $receipt ? Receipt::query() : Expense::query();
@@ -517,15 +517,18 @@ class SmartExcelImport
             ->whereIntegerInRaw('chart_account_id', array_keys($accounts))
             ->whereBetween($date, [min($days), max($days).' 23:59:59.999999'])->cursor();
         foreach ($existing as $record) {
+            if (!isset($dates[substr($record->{$date}, 0, 10)])) {
+                continue;
+            }
             foreach (array_keys($this->transactionKeys((array) $record, $date, $description, $number)) as $key) {
                 if (isset($candidates[$key])) {
-                    $seen[$key] = 'Cocok dengan transaksi yang sudah tersimpan.';
+                    $seen[$key] = true;
                 }
             }
         }
         foreach (array_chunk($numbers, 500) as $chunk) {
             foreach ((clone $model)->whereIn($number, $chunk)->pluck($number) as $value) {
-                $seen['number:'.mb_strtolower($value)] = 'Cocok dengan transaksi yang sudah tersimpan.';
+                $seen['number:'.mb_strtolower($value)] = true;
             }
         }
         foreach ($keysByRow as $index => $keys) {
@@ -534,12 +537,15 @@ class SmartExcelImport
                     $rows[$index]['status'] = 'Duplicate';
                     $rows[$index]['messages'][] = $reason;
                     if (!$receipt) {
-                        $rows[$index]['messages'][] = $seen[$key];
+                        $match = $seen[$key];
+                        $rows[$index]['messages'][] = $match === true
+                            ? 'Cocok dengan transaksi yang sudah tersimpan.'
+                            : 'Cocok dengan baris Excel '.($sources[$match] ?? ($match + 1)).' dalam file ini.';
                     }
                     continue 2;
                 }
             }
-            $seen += array_fill_keys(array_keys($keys), 'Cocok dengan baris sebelumnya dalam file ini.');
+            $seen += array_fill_keys(array_keys($keys), $index);
         }
 
         return $rows;

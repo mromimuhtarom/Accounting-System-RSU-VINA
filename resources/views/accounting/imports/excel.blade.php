@@ -2,10 +2,14 @@
 @section('content')
 <div class="page-head"><div><h1 class="page-title">Smart Excel Import — {{ $module === 'receipts' ? 'Pemasukan' : ($module === 'referrals' ? 'Pengeluaran Referral' : 'Pengeluaran') }}</h1><p class="page-sub">Upload Excel → Auto Mapping → Preview & Validation → Confirm Import → Result</p>@if($module === 'referrals')<p>Gunakan ID, kode, atau nama penerima yang tersedia di Master Penerima. Nama baru atau ambigu harus diperiksa di master terlebih dahulu.</p>@endif</div><a class="btn" href="{{ route($returnRoute) }}">Kembali</a></div>
 @if($errors->any())<div class="rsv-note rsv-warning">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
+@if(session('import_notice'))<div class="rsv-note rsv-warning" role="status">{{ session('import_notice') }}</div>@endif
 @if($result)
 <div class="card"><h3>Hasil Import</h3><p>Berhasil: <strong>{{ $result['success'] }}</strong> · Gagal validasi: <strong>{{ $result['failed'] }}</strong> · Dilewati / duplikat: <strong>{{ $result['skipped'] }}</strong></p><a class="btn" href="{{ url()->current() }}">Import file lain</a></div>
 @else
 <div class="card">
+    @if($draftToken && !$token)
+        <div class="actions"><a class="btn primary" href="{{ request()->url() }}?resume=1">Lanjutkan Draf Impor</a></div>
+    @endif
     <form method="POST" action="{{ request()->url() }}" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="action" value="upload">
@@ -25,7 +29,9 @@
         <p>Format bulanan membaca tanggal di atas tiap grup. Isi nama tab untuk impor satu worksheet. Jika melebihi 5.000 transaksi, impor per worksheet. Baris total dan saldo awal pemasukan dilewati.</p>
         <p>Baris dilewati sebagai duplikat jika {{ $module === 'expenses' ? 'tanggal, COA, keterangan, dan nominal' : 'tanggal, COA, dan keterangan' }} semuanya sama.</p>
     @endif
-    <p>Ukuran maksimal 10 MB. Format tabel memakai worksheet pertama atau yang dipilih. Gunakan ID, kode, atau nama master dan isi nominal sebagai angka. Sesi berlaku 30 menit.</p>
+    <p>Ukuran maksimal 10 MB. Format tabel memakai worksheet pertama atau yang dipilih. Gunakan ID, kode, atau nama master dan isi nominal sebagai angka.
+        @if($module === 'expenses') Draf tersedia selama 24 jam sejak terakhir disimpan. @else Sesi impor berlaku 30 menit. @endif
+    </p>
 </div>
 @if($token)
 @if($ignoredSheets)
@@ -60,7 +66,8 @@
     @if($module === 'receipts')
         <p>Pilih Jenis Pelayanan per baris jika nilainya kosong atau perlu dikoreksi.</p>
     @elseif($module === 'expenses')
-        <p>Buka Edit Pengeluaran untuk koreksi per baris. Pilihan Lewati dan koreksi tersimpan saat berpindah halaman. Konfirmasi berlaku untuk seluruh halaman.</p>
+        <p>Buka Edit Pengeluaran untuk koreksi per baris. Klik Simpan Draf &amp; Validasi atau pindah halaman untuk menyimpan koreksi ke server. Konfirmasi berlaku untuk seluruh halaman.</p>
+        <div class="actions"><button class="btn" name="action" value="preview" formaction="{{ request()->url() }}#import-preview">Simpan Draf &amp; Validasi</button></div>
     @endif
     <div class="table-wrap">
         <table data-sort-preview>
@@ -145,7 +152,7 @@
         .import-expense-editor-header h2 { margin: 0 0 4px; font-size: 1.25rem; }
         .import-expense-editor-header p { margin: 0; color: #4b625c; }
         .import-expense-editor-body { overflow-y: auto; padding: 20px clamp(16px, 4vw, 24px); }
-        .import-expense-editor-footer { display: flex; justify-content: flex-end; border-top: 1px solid #dde8e5; }
+        .import-expense-editor-footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid #dde8e5; }
         .import-expense-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
         .import-expense-fields .field { min-width: 0; }
         .import-expense-fields .field label { font-size: .875rem; }
@@ -163,7 +170,8 @@
         </header>
         <div class="import-expense-editor-body" data-expense-editor-body></div>
         <footer class="import-expense-editor-footer">
-            <button class="btn primary" type="button" data-expense-editor-done>Selesai Edit</button>
+            <button class="btn" type="button" data-expense-editor-done>Selesai Edit</button>
+            <button class="btn primary" name="action" value="preview" formaction="{{ request()->url() }}#import-preview">Simpan Draf &amp; Validasi</button>
         </footer>
     </dialog>
     <div data-expense-editor-storage hidden></div>

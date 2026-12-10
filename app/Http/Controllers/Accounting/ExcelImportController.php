@@ -18,6 +18,7 @@ use Illuminate\Validation\ValidationException;
 class ExcelImportController extends Controller
 {
     private const PREVIEW_PER_PAGE = 20;
+    private const EXPENSE_DRAFT_HOURS = 24;
 
     public function handle(Request $request, string $module, SmartExcelImport $service)
     {
@@ -46,9 +47,28 @@ class ExcelImportController extends Controller
         $sources = $ignoredSheets = [];
         $defaults = [];
         $visiblePreview = $skipped = [];
+        $masters = [];
         $previewPage = $lastPreviewPage = 1;
         $store = Cache::store('file');
-        if ($request->isMethod('post')) {
+        $draftKey = $module === 'expenses' ? "excel-import-draft:{$scope}:".$request->user()->id : null;
+        $draftToken = $draftKey && $request->isMethod('get') ? $store->get($draftKey) : null;
+        if ($draftKey && $request->isMethod('get') && $request->boolean('resume')) {
+            $batch = $draftToken ? $store->get('excel-import:'.$draftToken) : null;
+            if (!$batch || $batch['user'] !== $request->user()->id || $batch['module'] !== $module || ($batch['scope'] ?? null) !== $scope) {
+                return redirect()->to($request->url())->with('import_notice', 'Draf impor tidak tersedia atau sudah kedaluwarsa. Silakan unggah Excel kembali.');
+            }
+            $action = 'resume';
+            $token = $draftToken;
+            $rows = $batch['rows'];
+            $headers = $batch['headers'];
+            $mapping = $batch['mapping'];
+            $sources = $batch['sources'] ?? [];
+            $ignoredSheets = $batch['ignoredSheets'] ?? [];
+            $defaults = $batch['defaults'] ?? [];
+            $overrides = $batch['overrides'] ?? [];
+            $skipped = $batch['skipped'] ?? [];
+            $previewPage = $batch['previewPage'] ?? 1;
+        } elseif ($request->isMethod('post')) {
             $action = $request->validate(['action' => 'required|in:upload,preview,page,confirm'])['action'];
             abort_if($action === 'page' && $module !== 'expenses', 422);
             if ($action === 'upload') {
@@ -94,7 +114,7 @@ class ExcelImportController extends Controller
                 }
                 $mapping = $service->infer($headers, $rows, $module);
                 $token = (string) Str::uuid();
-                $store->put('excel-import:'.$token, ['user' => $request->user()->id, 'module' => $module, 'scope' => $scope, 'rows' => $rows, 'headers' => $headers, 'mapping' => $mapping, 'sources' => $sources, 'ignoredSheets' => $ignoredSheets, 'defaults' => $defaults], now()->addMinutes(30));
+                $batch = ['user' => $request->user()->id, 'module' => $module, 'scope' => $scope, 'rows' => $rows, 'headers' => $headers, 'mapping' => $mapping, 'sources' => $sources, 'ignoredSheets' => $ignoredSheets, 'defaults' => $defaults];
             } else {
                 // Keep large previews below PHP's max_input_vars limit.
                 foreach (['overrides', 'skip'] as $field) {
@@ -150,7 +170,7 @@ class ExcelImportController extends Controller
                 if ($action === 'confirm') {
                     // Only confirm the exact server-side preview reviewed by this user.
                     abort_unless(($batch['signature'] ?? null) === $signature, 422, 'Mapping berubah. Jalankan preview kembali.');
-                    $result = $store->lock('excel-import-write', 1800)->block(10, function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults, $skipped) {
+                    $result = $store->lock('excel-import-write', 1800)->block(10, function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults, $skipped, $draftKey) {
                         abort_unless($store->has('excel-import:'.$token), 419);
                         $result = ['success' => 0, 'failed' => 0, 'skipped' => 0];
                         try {
@@ -198,32 +218,46 @@ class ExcelImportController extends Controller
                             throw ValidationException::withMessages(['import' => 'Import dibatalkan seluruhnya; tidak ada transaksi tersimpan. Periksa pemetaan dan coba kembali.']);
                         }
                         $store->forget('excel-import:'.$token);
+                        if ($draftKey && $store->get($draftKey) === $token) {
+                            $store->forget($draftKey);
+                        }
 
                         return $result;
                     });
                 }
             }
-            if (! $result) {
-                $batch ??= $store->get('excel-import:'.$token);
-                $signature ??= $this->signature($mapping, $overrides, $module === 'expenses');
-                $preview = $action === 'page' && ($batch['signature'] ?? null) === $signature && isset($batch['preview'])
-                    ? $batch['preview']
-                    : $service->preview($rows, $mapping, $module, $request, $overrides, $defaults);
-                $batch['signature'] = $signature;
-                $visiblePreview = $preview;
-                if ($module === 'expenses') {
-                    $batch['preview'] = $preview;
-                    $batch['overrides'] = $overrides;
-                    $batch['skipped'] = $skipped;
-                    $lastPreviewPage = max(1, (int) ceil(count($preview) / self::PREVIEW_PER_PAGE));
-                    $previewPage = max(1, min($lastPreviewPage, $request->integer('preview_page', $request->integer('preview_from', 1))));
-                    $visiblePreview = array_slice($preview, ($previewPage - 1) * self::PREVIEW_PER_PAGE, self::PREVIEW_PER_PAGE, true);
-                }
-                $store->put('excel-import:'.$token, $batch, now()->addMinutes(30));
+        }
+        if ($token && !$result) {
+            $masters = $service->masters($module);
+            $signature ??= $this->signature($mapping, $overrides, $module === 'expenses');
+            $preview = in_array($action, ['page', 'resume'], true) && ($batch['signature'] ?? null) === $signature && isset($batch['preview'])
+                ? $batch['preview']
+                : $service->preview($rows, $mapping, $module, $request, $overrides, $defaults, $sources, $masters);
+            $batch['signature'] = $signature;
+            $visiblePreview = $preview;
+            $expiry = now()->addMinutes(30);
+            if ($draftKey) {
+                $batch['preview'] = $preview;
+                $batch['mapping'] = $mapping;
+                $batch['overrides'] = $overrides;
+                $batch['skipped'] = $skipped;
+                $lastPreviewPage = max(1, (int) ceil(count($preview) / self::PREVIEW_PER_PAGE));
+                $previewPage = max(1, min($lastPreviewPage, $request->integer('preview_page', $request->integer('preview_from', $previewPage))));
+                $batch['previewPage'] = $previewPage;
+                $visiblePreview = array_slice($preview, ($previewPage - 1) * self::PREVIEW_PER_PAGE, self::PREVIEW_PER_PAGE, true);
+                $expiry = now()->addHours(self::EXPENSE_DRAFT_HOURS);
             }
+            if ($action !== 'resume') {
+                $store->put('excel-import:'.$token, $batch, $expiry);
+                if ($draftKey) {
+                    $store->put($draftKey, $token, $expiry);
+                }
+            }
+        } elseif (!$result && $module === 'expenses') {
+            $masters = $service->masters($module);
         }
 
-        return view('accounting.imports.excel', compact('module', 'fields', 'headers', 'mapping', 'preview', 'token', 'result', 'overrides', 'returnRoute', 'sources', 'ignoredSheets', 'visiblePreview', 'previewPage', 'lastPreviewPage', 'skipped') + ['masters' => $service->masters($module)]);
+        return view('accounting.imports.excel', compact('module', 'fields', 'headers', 'mapping', 'preview', 'token', 'result', 'overrides', 'returnRoute', 'sources', 'ignoredSheets', 'visiblePreview', 'previewPage', 'lastPreviewPage', 'skipped', 'draftToken', 'masters'));
     }
 
     private function signature(array $mapping, array $overrides, bool $preserveEmpty): string
