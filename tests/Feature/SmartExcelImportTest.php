@@ -275,6 +275,9 @@ class SmartExcelImportTest extends ExpenseAccessTest
             $rows[] = ['2026-10-25', '5001', "Baris pengeluaran {$i}", 100, 'REFERENSI-LAMA'];
         }
         $preview = $this->upload($rows)->assertOk()->assertSee('Halaman 1 dari 2')
+            ->assertSee('<dialog id="expense-import-editor"', false)
+            ->assertSee('<template id="expense-edit-template-1">', false)
+            ->assertDontSee('id="expense-edit-template-21"', false)
             ->assertSee('type="date" name="overrides[1][expense_date]"', false)
             ->assertSee('type="number" name="overrides[1][amount]"', false)
             ->assertDontSee('Baris pengeluaran 21');
@@ -353,7 +356,7 @@ class SmartExcelImportTest extends ExpenseAccessTest
         $this->upload($rows)->assertOk()->assertSee('Duplicate');
     }
 
-    public function test_import_matches_date_account_and_description_together_for_both_modules(): void
+    public function test_import_also_matches_amount_for_expense_duplicates(): void
     {
         $this->accounting();
         foreach (['4001' => 'REVENUE', '4002' => 'REVENUE', '5002' => 'EXPENSE'] as $code => $type) {
@@ -374,20 +377,29 @@ class SmartExcelImportTest extends ExpenseAccessTest
                 $header,
                 ['2026-10-25', $first, 'Sedikit berbeda', 150, 'CASH', 'KAS'],
                 ['2026-10-25', $second, 'Transaksi lama', 200, 'CASH', 'KAS'],
-                ['2026-10-25', $second, 'Transaksi lama', 300, 'CASH', 'KAS'],
+                ['2026-10-25', $second, 'Transaksi lama', $module === 'expenses' ? '200,00' : 300, 'CASH', 'KAS'],
                 ['2026-10-26', $first, 'Transaksi lama', 400, 'CASH', 'KAS'],
                 ['2026-10-26', $first, 'Keterangan lain pada tanggal yang sama', 500, 'CASH', 'KAS'],
                 ['2026-10-26', $second, 'Transaksi lama', 600, 'CASH', 'KAS'],
                 ['2026-10-27', $first, 'Masuk setelah pratinjau', 700, 'CASH', 'KAS'],
-                ['2026-10-25', $first, 'Transaksi lama', 800, 'CASH', 'KAS'],
+                ['2026-10-25', $first, 'Transaksi lama', $module === 'expenses' ? '100,00' : 800, 'CASH', 'KAS'],
             ];
+            if ($module === 'expenses') {
+                $rows[] = ['2026-10-25', $first, 'Transaksi lama', '100,01', 'CASH', 'KAS'];
+                $rows[] = ['2026-10-25', $first, 'Keterangan lain, nominal sama', 100, 'CASH', 'KAS'];
+            }
             $preview = $this->upload($rows, $module)->assertOk();
-            $this->assertSame(
-                ['Valid', 'Valid', 'Duplicate', 'Valid', 'Valid', 'Valid', 'Valid', 'Duplicate'],
-                array_values(array_column($preview->viewData('preview'), 'status'))
-            );
-            $this->assertContains('Tanggal, COA, dan keterangan sama.', $preview->viewData('preview')[3]['messages']);
-            $this->assertContains('Tanggal, COA, dan keterangan sama.', $preview->viewData('preview')[8]['messages']);
+            $expected = ['Valid', 'Valid', 'Duplicate', 'Valid', 'Valid', 'Valid', 'Valid', 'Duplicate'];
+            $reason = 'Tanggal, COA, dan keterangan sama.';
+            if ($module === 'expenses') {
+                $expected = [...$expected, 'Valid', 'Valid'];
+                $reason = 'Tanggal, COA, keterangan, dan nominal sama.';
+                $this->assertContains('Cocok dengan baris sebelumnya dalam file ini.', $preview->viewData('preview')[3]['messages']);
+                $this->assertContains('Cocok dengan transaksi yang sudah tersimpan.', $preview->viewData('preview')[8]['messages']);
+            }
+            $this->assertSame($expected, array_values(array_column($preview->viewData('preview'), 'status')));
+            $this->assertContains($reason, $preview->viewData('preview')[3]['messages']);
+            $this->assertContains($reason, $preview->viewData('preview')[8]['messages']);
 
             $intervening = $this->upload([$header, $rows[7]], $module)->assertOk();
             $this->post($url, ['action' => 'confirm', 'token' => $intervening->viewData('token'),
@@ -395,8 +407,11 @@ class SmartExcelImportTest extends ExpenseAccessTest
             ])->assertOk()->assertViewHas('result', ['success' => 1, 'failed' => 0, 'skipped' => 0]);
             $this->post($url, ['action' => 'confirm', 'token' => $preview->viewData('token'),
                 'mapping' => $preview->viewData('mapping'),
-            ])->assertOk()->assertViewHas('result', ['success' => 5, 'failed' => 0, 'skipped' => 3]);
-            $this->assertDatabaseCount($module, 7);
+            ])->assertOk()->assertViewHas('result', ['success' => $module === 'expenses' ? 7 : 5, 'failed' => 0, 'skipped' => 3]);
+            $this->assertDatabaseCount($module, $module === 'expenses' ? 9 : 7);
+            if ($module === 'expenses') {
+                $this->assertDatabaseHas('expenses', ['description' => 'Transaksi lama', 'amount' => 100.01]);
+            }
         }
     }
 

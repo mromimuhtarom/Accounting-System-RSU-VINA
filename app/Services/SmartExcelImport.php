@@ -509,19 +509,23 @@ class SmartExcelImport
 
         $days = array_keys($dates);
         $seen = [];
-        $existing = (clone $model)->toBase()->select($date, 'chart_account_id', $description)
+        $columns = [$date, 'chart_account_id', $description];
+        if (!$receipt) {
+            $columns[] = 'amount';
+        }
+        $existing = (clone $model)->toBase()->select($columns)
             ->whereIntegerInRaw('chart_account_id', array_keys($accounts))
             ->whereBetween($date, [min($days), max($days).' 23:59:59.999999'])->cursor();
         foreach ($existing as $record) {
             foreach (array_keys($this->transactionKeys((array) $record, $date, $description, $number)) as $key) {
                 if (isset($candidates[$key])) {
-                    $seen[$key] = true;
+                    $seen[$key] = 'Cocok dengan transaksi yang sudah tersimpan.';
                 }
             }
         }
         foreach (array_chunk($numbers, 500) as $chunk) {
             foreach ((clone $model)->whereIn($number, $chunk)->pluck($number) as $value) {
-                $seen['number:'.mb_strtolower($value)] = true;
+                $seen['number:'.mb_strtolower($value)] = 'Cocok dengan transaksi yang sudah tersimpan.';
             }
         }
         foreach ($keysByRow as $index => $keys) {
@@ -529,10 +533,13 @@ class SmartExcelImport
                 if (isset($seen[$key])) {
                     $rows[$index]['status'] = 'Duplicate';
                     $rows[$index]['messages'][] = $reason;
+                    if (!$receipt) {
+                        $rows[$index]['messages'][] = $seen[$key];
+                    }
                     continue 2;
                 }
             }
-            $seen += array_fill_keys(array_keys($keys), true);
+            $seen += array_fill_keys(array_keys($keys), 'Cocok dengan baris sebelumnya dalam file ini.');
         }
 
         return $rows;
@@ -544,7 +551,14 @@ class SmartExcelImport
         $keys = [];
         if (!empty($data['chart_account_id'])) {
             $text = trim($data[$description] ?? '');
-            $keys["transaction:{$day}:{$data['chart_account_id']}:{$text}"] = 'Tanggal, COA, dan keterangan sama.';
+            $prefix = "transaction:{$day}:{$data['chart_account_id']}";
+            if ($number === 'expense_no') {
+                $amount = $data['amount'];
+                $cents = LedgerAmounts::cents(is_float($amount) ? number_format($amount, 2, '.', '') : $amount);
+                $keys["{$prefix}:{$cents}:{$text}"] = 'Tanggal, COA, keterangan, dan nominal sama.';
+            } else {
+                $keys["{$prefix}:{$text}"] = 'Tanggal, COA, dan keterangan sama.';
+            }
         }
         if (!empty($data[$number])) {
             $keys['number:'.mb_strtolower($data[$number])] = 'Nomor transaksi sama.';

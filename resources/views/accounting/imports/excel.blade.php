@@ -23,7 +23,7 @@
     </form>
     @if($module !== 'referrals')
         <p>Format bulanan membaca tanggal di atas tiap grup. Isi nama tab untuk impor satu worksheet. Jika melebihi 5.000 transaksi, impor per worksheet. Baris total dan saldo awal pemasukan dilewati.</p>
-        <p>Baris dilewati sebagai duplikat jika tanggal, COA, dan keterangan semuanya sama.</p>
+        <p>Baris dilewati sebagai duplikat jika {{ $module === 'expenses' ? 'tanggal, COA, keterangan, dan nominal' : 'tanggal, COA, dan keterangan' }} semuanya sama.</p>
     @endif
     <p>Ukuran maksimal 10 MB. Format tabel memakai worksheet pertama atau yang dipilih. Gunakan ID, kode, atau nama master dan isi nominal sebagai angka. Sesi berlaku 30 menit.</p>
 </div>
@@ -75,7 +75,8 @@
                         <td><strong>{{ $row['status'] }}</strong>@foreach($row['messages'] as $message)<div>{{ $message }}</div>@endforeach</td>
                         <td>
                             @if($module === 'expenses')
-                                @include('accounting.imports.expense-row-fields')
+                                <button type="button" class="btn" data-expense-edit="{{ $i }}" data-expense-source="{{ $sources[$i] ?? ($i + 1) }}"
+                                    aria-haspopup="dialog" aria-controls="expense-import-editor">Edit Pengeluaran</button>
                             @else
                             @if($row['canChooseServiceType'])
                                 <div class="field">
@@ -121,6 +122,57 @@
     @endif
     <button id="confirm-import" class="btn primary" name="action" value="confirm">Konfirmasi Import Data Valid & Warning</button>
 </div>
+@if($module === 'expenses')
+    <style>
+        #expense-import-editor {
+            box-sizing: border-box;
+            width: min(860px, calc(100% - 2rem));
+            max-width: none;
+            max-height: calc(100% - 2rem);
+            max-height: calc(100dvh - 2rem);
+            margin: auto;
+            padding: 0;
+            overflow: hidden;
+            border: 1px solid #cbded6;
+            border-radius: 16px;
+            background: #fff;
+            color: #173932;
+        }
+        #expense-import-editor[open] { display: flex; flex-direction: column; }
+        #expense-import-editor::backdrop { background: rgb(15 39 32 / 55%); }
+        .import-expense-editor-header, .import-expense-editor-footer { padding: 16px clamp(16px, 4vw, 24px); }
+        .import-expense-editor-header { border-bottom: 1px solid #dde8e5; }
+        .import-expense-editor-header h2 { margin: 0 0 4px; font-size: 1.25rem; }
+        .import-expense-editor-header p { margin: 0; color: #4b625c; }
+        .import-expense-editor-body { overflow-y: auto; padding: 20px clamp(16px, 4vw, 24px); }
+        .import-expense-editor-footer { display: flex; justify-content: flex-end; border-top: 1px solid #dde8e5; }
+        .import-expense-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+        .import-expense-fields .field { min-width: 0; }
+        .import-expense-fields .field label { font-size: .875rem; }
+        .import-expense-fields :is(input:not([type="hidden"]), select, textarea) { box-sizing: border-box; width: 100%; min-height: 44px; font-size: max(16px, 1rem); }
+        .import-expense-fields .import-expense-description { grid-column: 1 / -1; }
+        .import-expense-fields textarea { min-height: 112px; }
+        @media (max-width: 600px) {
+            .import-expense-fields { grid-template-columns: minmax(0, 1fr); }
+        }
+    </style>
+    <dialog id="expense-import-editor" aria-labelledby="expense-import-editor-title" aria-describedby="expense-import-editor-source">
+        <header class="import-expense-editor-header">
+            <h2 id="expense-import-editor-title">Edit Pengeluaran</h2>
+            <p id="expense-import-editor-source"></p>
+        </header>
+        <div class="import-expense-editor-body" data-expense-editor-body></div>
+        <footer class="import-expense-editor-footer">
+            <button class="btn primary" type="button" data-expense-editor-done>Selesai Edit</button>
+        </footer>
+    </dialog>
+    <div data-expense-editor-storage hidden></div>
+    @foreach($visiblePreview as $i => $row)
+        <template id="expense-edit-template-{{ $i }}">
+            @include('accounting.imports.expense-row-fields')
+        </template>
+    @endforeach
+@endif
 </form>
 @endif
 @endif
@@ -129,6 +181,32 @@
 document.addEventListener('DOMContentLoaded', function () {
     const token = document.querySelector('input[name="token"]');
     if (!token) return;
+    const expenseEditor = document.getElementById('expense-import-editor');
+    if (expenseEditor) {
+        const body = expenseEditor.querySelector('[data-expense-editor-body]');
+        const storage = token.form.querySelector('[data-expense-editor-storage]');
+        const source = document.getElementById('expense-import-editor-source');
+        const validEditor = () => Array.from(body.querySelectorAll('[data-import-original]')).every(field => field.reportValidity());
+
+        token.form.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-expense-edit]');
+            if (!button) return;
+            const row = button.dataset.expenseEdit;
+            const panel = document.getElementById('expense-edit-fields-' + row)
+                ?? document.getElementById('expense-edit-template-' + row).content.firstElementChild.cloneNode(true);
+            if (body.firstElementChild && body.firstElementChild !== panel) storage.append(body.firstElementChild);
+            body.append(panel);
+            source.textContent = 'Baris Excel ' + button.dataset.expenseSource;
+            expenseEditor.showModal();
+            body.scrollTop = 0;
+        });
+        expenseEditor.querySelector('[data-expense-editor-done]').addEventListener('click', () => {
+            if (validEditor()) expenseEditor.close();
+        });
+        expenseEditor.addEventListener('cancel', (event) => {
+            if (!validEditor()) event.preventDefault();
+        });
+    }
     function loadMasterOptions(event) {
         const select = event.target;
         const field = select.dataset.importMaster;
