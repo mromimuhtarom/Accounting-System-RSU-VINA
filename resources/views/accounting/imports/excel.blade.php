@@ -6,7 +6,7 @@
 <div class="card"><h3>Hasil Import</h3><p>Berhasil: <strong>{{ $result['success'] }}</strong> · Gagal validasi: <strong>{{ $result['failed'] }}</strong> · Dilewati / duplikat: <strong>{{ $result['skipped'] }}</strong></p><a class="btn" href="{{ url()->current() }}">Import file lain</a></div>
 @else
 <div class="card">
-    <form method="POST" enctype="multipart/form-data">
+    <form method="POST" action="{{ request()->url() }}" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="action" value="upload">
         <div class="form-grid">
@@ -33,7 +33,7 @@
 @endif
 @foreach($masters as $field => $records)
     <template id="import-master-{{ $field }}">
-        <option value="">Dari Excel</option>
+        <option value="">{{ $module === 'expenses' ? ($field === 'cash_bank_account_id' ? 'Gunakan Kas/Bank bawaan' : 'Pilih COA') : 'Dari Excel' }}</option>
         @foreach($records as $record)
             <option value="{{ $record->id }}">{{ $record->code }} — {{ $record->name }} (#{{ $record->id }})</option>
         @endforeach
@@ -47,20 +47,26 @@
         @endforeach
     </template>
 @endif
-@php($skippedRows = array_fill_keys(request('skip', []), true))
+@php
+    $skippedRows = array_fill_keys($skipped, true);
+    $masterById = $module === 'expenses' ? array_map(fn ($records) => $records->keyBy('id'), $masters) : [];
+@endphp
 <form method="POST">@csrf<input type="hidden" name="token" value="{{ $token }}">
+@if($module === 'expenses')<input type="hidden" name="preview_from" value="{{ $previewPage }}">@endif
 <div class="card"><h3>Mapping Kolom</h3><div class="form-grid">@foreach($headers as $column=>$header)<div class="field"><label>Kolom {{ $column + 1 }}: {{ $header ?: '(tanpa header)' }}</label><select name="mapping[{{ $column }}]" onchange="document.getElementById('confirm-import').disabled=true"><option value="">Lewati kolom</option>@foreach($fields as $field=>$label)<option value="{{ $field }}" @selected(($mapping[$column] ?? '') === $field)>{{ explode('|',$label)[0] }} ({{ $field }})</option>@endforeach</select></div>@endforeach</div><button class="btn" name="action" value="preview">Perbarui Preview & Validasi</button></div>
-<div class="card">
+<div class="card" id="import-preview">
     <h3>Preview — {{ count($preview) }} baris</h3>
     <p>Warning perlu diperiksa. Error dan Duplicate tidak disimpan. Setelah koreksi, perbarui preview sebelum konfirmasi.</p>
     @if($module === 'receipts')
         <p>Pilih Jenis Pelayanan per baris jika nilainya kosong atau perlu dikoreksi.</p>
+    @elseif($module === 'expenses')
+        <p>Buka Edit Pengeluaran untuk koreksi per baris. Pilihan Lewati dan koreksi tersimpan saat berpindah halaman. Konfirmasi berlaku untuk seluruh halaman.</p>
     @endif
     <div class="table-wrap">
         <table data-sort-preview>
             <thead><tr><th>Lewati</th><th>Baris Excel</th><th>Data Asli</th><th>Hasil Mapping</th><th>Status / Keterangan</th><th>Koreksi Data</th></tr></thead>
             <tbody>
-                @foreach($preview as $i => $row)
+                @foreach($visiblePreview as $i => $row)
                     <tr>
                         <td><input type="checkbox" name="skip[]" value="{{ $i }}" @checked(isset($skippedRows[$i]))></td>
                         <td>{{ $sources[$i] ?? ($i + 1) }}</td>
@@ -68,6 +74,9 @@
                         <td>@foreach($row['data'] as $field => $value)<div>{{ $field }}: {{ $value }}</div>@endforeach</td>
                         <td><strong>{{ $row['status'] }}</strong>@foreach($row['messages'] as $message)<div>{{ $message }}</div>@endforeach</td>
                         <td>
+                            @if($module === 'expenses')
+                                @include('accounting.imports.expense-row-fields')
+                            @else
                             @if($row['canChooseServiceType'])
                                 <div class="field">
                                     <label for="import-service-{{ $i }}">Jenis Pelayanan</label>
@@ -92,12 +101,24 @@
                                     </select>
                                 </div>
                             @endforeach
+                            @endif
                         </td>
                     </tr>
                 @endforeach
             </tbody>
         </table>
     </div>
+    @if($lastPreviewPage > 1)
+        <nav class="actions" aria-label="Halaman pratinjau">
+            @if($previewPage > 1)
+                <button class="btn" name="action" value="page" formaction="{{ request()->url() }}?preview_page={{ $previewPage - 1 }}#import-preview">Sebelumnya</button>
+            @endif
+            <span>Halaman {{ $previewPage }} dari {{ $lastPreviewPage }}</span>
+            @if($previewPage < $lastPreviewPage)
+                <button class="btn" name="action" value="page" formaction="{{ request()->url() }}?preview_page={{ $previewPage + 1 }}#import-preview">Berikutnya</button>
+            @endif
+        </nav>
+    @endif
     <button id="confirm-import" class="btn primary" name="action" value="confirm">Konfirmasi Import Data Valid & Warning</button>
 </div>
 </form>
@@ -119,13 +140,19 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     token.form.addEventListener('focusin', loadMasterOptions);
     token.form.addEventListener('pointerdown', loadMasterOptions);
+    token.form.addEventListener('input', function (event) {
+        if (event.target.hasAttribute('data-import-original')) document.getElementById('confirm-import').disabled = true;
+    });
     token.form.addEventListener('submit', function () {
         const overrides = {}, skip = [];
-        this.querySelectorAll('select[name^="overrides["]').forEach(function (input) {
-            const parts = input.name.match(/^overrides\[(\d+)\]\[([^\]]+)\]$/);
-            if (parts && input.value) {
+        this.querySelectorAll('[name^="overrides["]:not([type="hidden"]), [data-money-field^="overrides["]').forEach(function (input) {
+            const name = input.dataset.moneyField || input.name;
+            const parts = name.match(/^overrides\[(\d+)\]\[([^\]]+)\]$/);
+            const value = input.dataset.moneyField ? window.RsuveMoney.toCanonical(input.value) : input.value;
+            const original = input.dataset.importOriginal;
+            if (parts && (original === undefined ? value !== '' : value !== original)) {
                 overrides[parts[1]] = overrides[parts[1]] || {};
-                overrides[parts[1]][parts[2]] = input.value;
+                overrides[parts[1]][parts[2]] = value;
             }
             input.disabled = true;
         });

@@ -17,6 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 class ExcelImportController extends Controller
 {
+    private const PREVIEW_PER_PAGE = 20;
+
     public function handle(Request $request, string $module, SmartExcelImport $service)
     {
         abort_unless(in_array($module, ['receipts', 'expenses', 'referrals'], true), 404);
@@ -43,9 +45,12 @@ class ExcelImportController extends Controller
         $result = null;
         $sources = $ignoredSheets = [];
         $defaults = [];
+        $visiblePreview = $skipped = [];
+        $previewPage = $lastPreviewPage = 1;
         $store = Cache::store('file');
         if ($request->isMethod('post')) {
-            $action = $request->validate(['action' => 'required|in:upload,preview,confirm'])['action'];
+            $action = $request->validate(['action' => 'required|in:upload,preview,page,confirm'])['action'];
+            abort_if($action === 'page' && $module !== 'expenses', 422);
             if ($action === 'upload') {
                 $options = $request->validate([
                     'file' => 'required|file|extensions:xlsx,xls|max:10240',
@@ -105,12 +110,18 @@ class ExcelImportController extends Controller
                     'mapping.*' => 'nullable|string',
                     'overrides' => 'nullable|array',
                     'overrides.*' => 'array',
-                    'overrides.*.*' => Rule::forEach(fn ($value, $attribute) =>
-                        $module === 'receipts' && str_ends_with($attribute, '.service_type')
-                            ? ['nullable', 'string', Rule::in(array_keys(Receipt::SERVICE_TYPES))]
-                            : ['nullable', 'integer']),
+                    'overrides.*.*' => Rule::forEach(function ($value, $attribute) use ($module) {
+                        $field = Str::afterLast($attribute, '.');
+                        return match (true) {
+                            $module === 'receipts' && $field === 'service_type' => ['nullable', 'string', Rule::in(array_keys(Receipt::SERVICE_TYPES))],
+                            $module === 'expenses' && !in_array($field, ['chart_account_id', 'cash_bank_account_id'], true) => ['nullable', 'string', 'max:2000'],
+                            default => ['nullable', 'integer'],
+                        };
+                    }),
                     'skip' => 'nullable|array',
                     'skip.*' => 'integer',
+                    'preview_from' => 'nullable|integer|between:1,250',
+                    'preview_page' => 'nullable|integer|between:1,250',
                 ]);
                 $token = $request->string('token')->toString();
                 $batch = $store->get('excel-import:'.$token);
@@ -121,18 +132,31 @@ class ExcelImportController extends Controller
                 $ignoredSheets = $batch['ignoredSheets'] ?? [];
                 $defaults = $batch['defaults'] ?? [];
                 $mapping = $request->input('mapping', []);
-                $overrides = $request->input('overrides', []);
+                $overrides = $request->input('overrides') ?? [];
+                $skipped = $request->input('skip') ?? [];
+                if ($module === 'expenses') {
+                    if ($request->filled('preview_from')) {
+                        $visible = array_slice($batch['preview'] ?? [], ($request->integer('preview_from') - 1) * self::PREVIEW_PER_PAGE,
+                            self::PREVIEW_PER_PAGE, true);
+                        $overrides = array_intersect_key($overrides, $visible);
+                        $skipped = array_values(array_unique(array_merge(
+                            array_diff($batch['skipped'] ?? [], array_keys($visible)),
+                            array_intersect($skipped, array_keys($visible)),
+                        )));
+                    }
+                    $overrides = array_replace_recursive($batch['overrides'] ?? [], $overrides);
+                }
+                $signature = $this->signature($mapping, $overrides, $module === 'expenses');
                 if ($action === 'confirm') {
                     // Only confirm the exact server-side preview reviewed by this user.
-                    $signature = $this->signature($mapping, $overrides);
                     abort_unless(($batch['signature'] ?? null) === $signature, 422, 'Mapping berubah. Jalankan preview kembali.');
-                    $result = $store->lock('excel-import-write', 1800)->block(10, function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults) {
+                    $result = $store->lock('excel-import-write', 1800)->block(10, function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults, $skipped) {
                         abort_unless($store->has('excel-import:'.$token), 419);
                         $result = ['success' => 0, 'failed' => 0, 'skipped' => 0];
                         try {
-                            DB::transaction(function () use (&$result, $service, $module, $rows, $mapping, $overrides, $request, $defaults) {
+                            DB::transaction(function () use (&$result, $service, $module, $rows, $mapping, $overrides, $request, $defaults, $skipped) {
                                 $checked = $service->preview($rows, $mapping, $module, $request, $overrides, $defaults);
-                                $skip = array_fill_keys($request->input('skip', []), true);
+                                $skip = array_fill_keys($skipped, true);
                                 foreach ($checked as $i => $row) {
                                     if (isset($skip[$i]) || $row['status'] === 'Duplicate') {
                                         $result['skipped']++;
@@ -180,21 +204,33 @@ class ExcelImportController extends Controller
                 }
             }
             if (! $result) {
-                $preview = $service->preview($rows, $mapping, $module, $request, $overrides, $defaults);
-                $batch = $store->get('excel-import:'.$token);
-                $batch['signature'] = $this->signature($mapping, $overrides);
+                $batch ??= $store->get('excel-import:'.$token);
+                $signature ??= $this->signature($mapping, $overrides, $module === 'expenses');
+                $preview = $action === 'page' && ($batch['signature'] ?? null) === $signature && isset($batch['preview'])
+                    ? $batch['preview']
+                    : $service->preview($rows, $mapping, $module, $request, $overrides, $defaults);
+                $batch['signature'] = $signature;
+                $visiblePreview = $preview;
+                if ($module === 'expenses') {
+                    $batch['preview'] = $preview;
+                    $batch['overrides'] = $overrides;
+                    $batch['skipped'] = $skipped;
+                    $lastPreviewPage = max(1, (int) ceil(count($preview) / self::PREVIEW_PER_PAGE));
+                    $previewPage = max(1, min($lastPreviewPage, $request->integer('preview_page', $request->integer('preview_from', 1))));
+                    $visiblePreview = array_slice($preview, ($previewPage - 1) * self::PREVIEW_PER_PAGE, self::PREVIEW_PER_PAGE, true);
+                }
                 $store->put('excel-import:'.$token, $batch, now()->addMinutes(30));
             }
         }
 
-        return view('accounting.imports.excel', compact('module', 'fields', 'headers', 'mapping', 'preview', 'token', 'result', 'overrides', 'returnRoute', 'sources', 'ignoredSheets') + ['masters' => $service->masters($module)]);
+        return view('accounting.imports.excel', compact('module', 'fields', 'headers', 'mapping', 'preview', 'token', 'result', 'overrides', 'returnRoute', 'sources', 'ignoredSheets', 'visiblePreview', 'previewPage', 'lastPreviewPage', 'skipped') + ['masters' => $service->masters($module)]);
     }
 
-    private function signature(array $mapping, array $overrides): string
+    private function signature(array $mapping, array $overrides, bool $preserveEmpty): string
     {
         $mapping = array_filter($mapping, fn ($v) => $v !== null && $v !== '');
         foreach ($overrides as $i => $values) {
-            $overrides[$i] = array_filter($values, fn ($v) => $v !== null && $v !== '');
+            $overrides[$i] = $preserveEmpty ? $values : array_filter($values, fn ($v) => $v !== null && $v !== '');
             ksort($overrides[$i]);
         }
         $overrides = array_filter($overrides);

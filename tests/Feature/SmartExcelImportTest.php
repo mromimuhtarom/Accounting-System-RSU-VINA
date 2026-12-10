@@ -262,6 +262,51 @@ class SmartExcelImportTest extends ExpenseAccessTest
         $this->assertStringContainsString('Kas Utama aktif tidak ditemukan', $preview->viewData('preview')[1]['messages'][0]);
     }
 
+    public function test_expense_import_edits_typed_fields_and_keeps_changes_and_skips_across_pages(): void
+    {
+        $this->accounting();
+        $coa = ChartAccount::create(['code' => '5002', 'name' => 'COA Koreksi', 'type' => 'EXPENSE', 'normal_balance' => 'DEBIT']);
+        $bank = \App\Models\CashBankAccount::create([
+            'code' => 'BANK-KOREKSI', 'name' => 'Bank Koreksi', 'type' => 'BANK',
+            'chart_account_id' => DB::table('cash_bank_accounts')->value('chart_account_id'),
+        ]);
+        $rows = [['Tanggal', 'COA', 'Keterangan', 'Jumlah', 'Nomor Referensi']];
+        for ($i = 1; $i <= 22; $i++) {
+            $rows[] = ['2026-10-25', '5001', "Baris pengeluaran {$i}", 100, 'REFERENSI-LAMA'];
+        }
+        $preview = $this->upload($rows)->assertOk()->assertSee('Halaman 1 dari 2')
+            ->assertSee('type="date" name="overrides[1][expense_date]"', false)
+            ->assertSee('type="number" name="overrides[1][amount]"', false)
+            ->assertDontSee('Baris pengeluaran 21');
+        $this->assertCount(20, $preview->viewData('visiblePreview'));
+        $url = route('accounting.excel-import', ['module' => 'expenses']);
+        $payload = ['token' => $preview->viewData('token'), 'mapping' => $preview->viewData('mapping')];
+        $firstPageEdits = [
+            'preview_from' => 1, 'overrides_json' => json_encode([1 => [
+                'expense_date' => '2026-10-26', 'chart_account_id' => (string) $coa->id,
+                'description' => 'Keterangan dikoreksi', 'amount' => '1.234.567,89',
+                'payment_method' => 'TRANSFER', 'cash_bank_account_id' => (string) $bank->id,
+                'reference_no' => '', 'expense_no' => 'EXP-KOREKSI',
+            ]]), 'skip_json' => '[2]',
+        ];
+        $this->post($url, $payload + $firstPageEdits + ['action' => 'confirm'])->assertStatus(422);
+        $pageTwo = $this->post($url.'?preview_page=2', $payload + $firstPageEdits + ['action' => 'page'])
+            ->assertOk()->assertSee('Halaman 2 dari 2')->assertSee('Baris pengeluaran 21')->assertDontSee('Keterangan dikoreksi');
+        $this->assertSame([21, 22], array_keys($pageTwo->viewData('visiblePreview')));
+        $this->post($url.'?preview_page=1', $payload + [
+            'action' => 'page', 'preview_from' => 2, 'overrides_json' => json_encode([21 => ['amount' => '2.500,75']]), 'skip_json' => '[]',
+        ])->assertOk()->assertSee('Keterangan dikoreksi')->assertSee('1234567.89');
+        $this->post($url, $payload + ['action' => 'confirm', 'preview_from' => 1, 'skip_json' => '[2]'])
+            ->assertOk()->assertViewHas('result', ['success' => 21, 'failed' => 0, 'skipped' => 1]);
+        $this->assertDatabaseHas('expenses', [
+            'expense_no' => 'EXP-KOREKSI', 'chart_account_id' => $coa->id, 'description' => 'Keterangan dikoreksi',
+            'amount' => 1234567.89, 'payment_method' => 'TRANSFER', 'cash_bank_account_id' => $bank->id, 'reference_no' => null,
+        ]);
+        $this->assertSame('2026-10-26', Expense::where('expense_no', 'EXP-KOREKSI')->firstOrFail()->expense_date->toDateString());
+        $this->assertDatabaseHas('expenses', ['description' => 'Baris pengeluaran 21', 'amount' => 2500.75]);
+        $this->assertDatabaseMissing('expenses', ['description' => 'Baris pengeluaran 2']);
+    }
+
     public function test_smart_excel_atomic_rollback_and_mapping_change_guard(): void
     {
         $this->accounting();

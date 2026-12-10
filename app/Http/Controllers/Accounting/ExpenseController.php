@@ -172,7 +172,7 @@ class ExpenseController extends Controller
         ];
     }
 
-    public function validated(Request $request): array
+    public function validated(Request $request, bool $mastersResolved = false): array
     {
         $data = $request->validate([
             'expense_date' => ['required', 'date'],
@@ -180,12 +180,12 @@ class ExpenseController extends Controller
             'description' => ['required', 'string', 'max:500'],
             'amount' => ['required', 'numeric', 'gt:0'],
             'payment_method' => ['required', 'in:CASH,TRANSFER,QRIS,CARD'],
-            'cash_bank_account_id' => ['required', 'exists:cash_bank_accounts,id'],
+            'cash_bank_account_id' => $mastersResolved ? ['required', 'integer'] : ['required', 'exists:cash_bank_accounts,id'],
             'reference_no' => ['nullable', 'string', 'max:100'],
             'attachment' => ['nullable', 'file', 'max:5120'],
         ]);
 
-        if (!$this->expenseAccounts()->whereKey($data['chart_account_id'])->exists()) {
+        if (!$mastersResolved && !$this->expenseAccounts()->whereKey($data['chart_account_id'])->exists()) {
             throw ValidationException::withMessages(['chart_account_id' => 'Pilih COA Beban umum yang aktif.']);
         }
 

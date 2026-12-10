@@ -23,6 +23,7 @@ use Carbon\CarbonImmutable;
 class SmartExcelImport
 {
     public const MAX_ROWS = 5000;
+    public const EXPENSE_PAYMENTS = ['CASH' => 'Tunai', 'TRANSFER' => 'Transfer', 'QRIS' => 'QRIS', 'CARD' => 'Kartu'];
 
     public function fields(string $module): array
     {
@@ -390,6 +391,14 @@ class SmartExcelImport
                 $value = trim((string) ($raw[$column] ?? ''));
                 $data[$field] = $value === '' ? null : $value;
             }
+            if ($module === 'expenses') {
+                foreach ($overrides[$index] ?? [] as $field => $value) {
+                    if (isset($fields[$field])) {
+                        $value = trim((string) $value);
+                        $data[$field] = $value === '' ? null : $value;
+                    }
+                }
+            }
             if ($module === 'receipts' && $this->isSummary($data['notes'] ?? '', $module)) {
                 continue;
             }
@@ -405,15 +414,15 @@ class SmartExcelImport
                 if ($module === 'expenses') {
                     $data['payment_method'] ??= $defaultPayment;
                     $data['cash_bank_account_id'] ??= $defaultBank;
-                    if ($data['cash_bank_account_id'] === null && empty($overrides[$index]['cash_bank_account_id'])) {
+                    if ($data['cash_bank_account_id'] === null) {
                         throw new \RuntimeException('Kas Utama aktif tidak ditemukan atau ambigu. Pilih Kas/Bank untuk baris ini.');
                     }
                 }
                 foreach ($lookup as $field => [$ids, $codes, $names]) {
-                    if (($data[$field] ?? '') === '' && empty($overrides[$index][$field])) {
+                    $value = $module === 'expenses' ? ($data[$field] ?? null) : ($overrides[$index][$field] ?? $data[$field] ?? null);
+                    if ($value === null || $value === '') {
                         continue;
                     }
-                    $value = $overrides[$index][$field] ?? $data[$field];
                     // IDs and unique codes take precedence; normalized names require one match.
                     $match = $ids->get((string) $value);
                     $matches = $codes->get($this->normalize($value)) ?? $names->get($this->masterName($field, (string) $value));
@@ -429,14 +438,22 @@ class SmartExcelImport
                 $rowRequest->setUserResolver(fn () => $request->user());
                 $rowRequest->setRouteResolver(fn () => $request->route());
                 if ($module === 'referrals') $data['referral_procedure'] = strtoupper($data['referral_procedure'] ?? '');
-                $validated = in_array($module, ['expenses', 'referrals'], true) ? $controller->validated($rowRequest) : $controller->validatedData($rowRequest);
-                $extra = Validator::make($data, [
+                $validated = match ($module) {
+                    'expenses' => $controller->validated($rowRequest, mastersResolved: true),
+                    'referrals' => $controller->validated($rowRequest),
+                    default => $controller->validatedData($rowRequest),
+                };
+                $extraRules = [
                     'payment_method' => ['nullable', 'in:CASH,TRANSFER,QRIS,CARD,GUARANTOR'],
                     'cash_bank_account_id' => ['nullable', 'exists:cash_bank_accounts,id'],
                     'guarantor_id' => ['nullable', 'exists:guarantors,id'],
                     'service_type' => ['nullable', Rule::in(array_keys(Receipt::SERVICE_TYPES))],
                     'transaction_no' => ['nullable', 'string', 'max:100'], 'expense_no' => ['nullable', 'string', 'max:100'],
-                ])->validate();
+                ];
+                if ($module === 'expenses') {
+                    $extraRules = ['expense_no' => ['nullable', 'string', 'max:50']];
+                }
+                $extra = Validator::make($data, $extraRules)->validate();
                 $data = array_merge($validated, $extra);
                 if ($module === 'receipts' && empty($data['payment_method'])) {
                     $warnings[] = 'Metode pembayaran kosong; jurnal menunggu kelengkapan.';
