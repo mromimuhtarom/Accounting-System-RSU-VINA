@@ -8,7 +8,8 @@
         <p class="page-sub">Kode pemasukan menggunakan Chart of Accounts yang sama dengan Pengeluaran.</p>
     </div>
     <a class="btn primary" href="{{ route('accounting.receipts.create') }}">＋ Input Pemasukan</a>
-    <a class="btn" href="{{ route('excel.receipts', request()->except('page')) }}" style="background:#e8f6ed;color:#087344;border:1px solid #a3d8bb;font-weight:700">↓ Export Excel Sesuai Filter</a>
+    <a class="btn" href="{{ route('excel.receipts.monthly', request()->only(['date_from', 'date_to', 'account_id', 'search'])) }}">Export Excel Bulanan</a>
+    <a class="btn" href="{{ route('excel.receipts', request()->except('page')) }}">Export Excel Rincian</a>
 </div>
 
 <div class="card">

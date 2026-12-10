@@ -21,32 +21,7 @@ class ReceiptController extends Controller
         ])->latest('transaction_date')
             ->latest('id');
 
-        if ($request->filled('date_from')) {
-            $query->where('transaction_date', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->where('transaction_date', '<=', $request->date_to);
-        }
-
-        if ($request->filled('account_id')) {
-            $query->where('chart_account_id', $request->account_id);
-        }
-
-        if ($request->filled('search')) {
-            $search = trim((string) $request->search);
-
-            $query->where(function ($q) use ($search) {
-                $q->where('transaction_no', 'like', "%{$search}%")
-                    ->orWhere('income_code', 'like', "%{$search}%")
-                    ->orWhere('notes', 'like', "%{$search}%")
-                    ->orWhere('doctor_name', 'like', "%{$search}%")
-                    ->orWhereHas('account', function ($account) use ($search) {
-                        $account->where('code', 'like', "%{$search}%")
-                            ->orWhere('name', 'like', "%{$search}%");
-                    });
-            });
-        }
+        $query->filterTransactions($request->only(['date_from', 'date_to', 'account_id', 'search']));
 
         $page = \App\Support\TableSort::apply($query, 'receipts')->paginate(10)->withQueryString();
         $bpjsLinkedIds = \Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->whereIn('receipt_id', $page->getCollection()->pluck('id'))->pluck('receipt_id')->all();

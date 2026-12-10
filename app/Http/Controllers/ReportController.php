@@ -9,7 +9,7 @@ use App\Models\FinancialGroup;
 use App\Models\JournalLine;
 use App\Models\Receipt;
 use App\Services\CoaReportGroups;
-use App\Services\ExpenseReportExcel;
+use App\Services\TransactionReportExcel;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -188,13 +188,57 @@ class ReportController extends Controller
 
     public function income(Request $r)
     {
-        $q = Receipt::with(['account.financialGroup', 'guarantor:id,category,is_bpjs', 'cashier:id,name'])->where('status', 'ACTIVE');
-        $this->dateFilter($q, $r, 'transaction_date');
+        $q = $this->incomeReportQuery($r)->with([
+            'account:id,code,name,financial_group_id',
+            'account.financialGroup:id,type,code,is_active',
+            'guarantor:id,category,is_bpjs',
+            'cashier:id,name',
+        ]);
         $total = (clone $q)->sum('amount');
-        $rows = \App\Support\TableSort::apply($q->orderBy('transaction_date'), 'report-income')->paginate(10)->withQueryString();
+        $rows = \App\Support\TableSort::apply($q->orderBy('transaction_date')->orderBy('id'), 'report-income')
+            ->paginate(10, [
+                'id', 'transaction_date', 'transaction_no', 'chart_account_id', 'income_code', 'guarantor_id',
+                'notes', 'patient_name', 'doctor_name', 'hd', 'rs', 'cashier_id', 'amount',
+            ])->withQueryString();
 
         $incomeGroupNames = FinancialGroup::where('type', 'INCOME')->where('is_active', true)->pluck('name', 'code');
         return view('reports.income', compact('rows', 'total', 'incomeGroupNames'));
+    }
+
+    public function incomeExcel(Request $request, TransactionReportExcel $export)
+    {
+        $receipts = $this->incomeReportQuery($request)
+            ->leftJoin('chart_accounts', 'chart_accounts.id', '=', 'receipts.chart_account_id')
+            ->select('receipts.transaction_date as date', 'chart_accounts.code', 'receipts.income_code',
+                'receipts.notes', 'receipts.patient_name', 'receipts.doctor_name', 'receipts.hd', 'receipts.rs', 'receipts.amount')
+            ->orderBy('receipts.transaction_date')
+            ->orderByRaw("CASE WHEN LOWER(TRIM(receipts.notes)) = 'saldo awal' THEN 0 ELSE 1 END")
+            ->orderBy('receipts.id')->toBase()->cursor()
+            ->map(fn ($receipt) => (object) [
+                'date' => $receipt->date,
+                'amount' => $receipt->amount,
+                'opening' => strtolower(trim($receipt->notes ?? '')) === 'saldo awal',
+                'cells' => [
+                    'A' => $receipt->code ?? $receipt->income_code,
+                    'B' => $receipt->notes ?: $receipt->patient_name,
+                    'C' => $receipt->doctor_name,
+                    'D' => $receipt->hd,
+                    'E' => $receipt->rs,
+                ],
+            ]);
+
+        return $export->download($receipts, income: true);
+    }
+
+    private function incomeReportQuery(Request $request)
+    {
+        return Receipt::query()->where('receipts.status', 'ACTIVE')->filterTransactions($request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'search' => ['nullable', 'string'],
+            'account_id' => ['nullable', 'integer'],
+            'cashier_id' => ['nullable', 'integer'],
+        ]));
     }
 
     public function expense(Request $r)
@@ -211,12 +255,17 @@ class ReportController extends Controller
         return view('reports.expense', compact('rows', 'total'));
     }
 
-    public function expenseExcel(Request $request, ExpenseReportExcel $export)
+    public function expenseExcel(Request $request, TransactionReportExcel $export)
     {
         $expenses = $this->expenseReportQuery($request)
             ->leftJoin('chart_accounts', 'chart_accounts.id', '=', 'expenses.chart_account_id')
-            ->select('expenses.expense_date', 'expenses.description', 'expenses.amount', 'chart_accounts.code')
-            ->orderBy('expenses.expense_date')->orderBy('expenses.id')->toBase()->cursor();
+            ->select('expenses.expense_date as date', 'expenses.description', 'expenses.amount', 'chart_accounts.code')
+            ->orderBy('expenses.expense_date')->orderBy('expenses.id')->toBase()->cursor()
+            ->map(fn ($expense) => (object) [
+                'date' => $expense->date,
+                'amount' => $expense->amount,
+                'cells' => ['A' => $expense->code, 'B' => $expense->description],
+            ]);
 
         return $export->download($expenses);
     }
@@ -524,11 +573,6 @@ class ReportController extends Controller
         return $receipt->guarantor?->name ?? 'Penjamin Lainnya';
     }
 
-    private function dateFilter($q, Request $r, string $column): void
-    {
-        if ($r->filled('date_from')) $q->whereDate($column, '>=', $r->date_from);
-        if ($r->filled('date_to')) $q->whereDate($column, '<=', $r->date_to);
-    }
 
 
     private function paginateCollection(
