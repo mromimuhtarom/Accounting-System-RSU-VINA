@@ -216,7 +216,7 @@ class ReportController extends Controller
             ->map(fn ($receipt) => (object) [
                 'date' => substr($receipt->date, 0, 10),
                 'amount' => $receipt->amount,
-                'opening' => strtolower(trim($receipt->notes ?? '')) === 'saldo awal',
+                'opening' => in_array(strtolower(trim($receipt->notes ?? '')), ['saldo awal', 'saldo'], true),
                 'cells' => [
                     'A' => $receipt->code ?? $receipt->income_code,
                     'B' => $receipt->notes ?: $receipt->patient_name,
@@ -254,9 +254,10 @@ class ReportController extends Controller
         return view('reports.expense', compact('rows', 'total'));
     }
 
-    public function expenseExcel(Request $request, TransactionReportExcel $export)
+    public function expenseExcel(Request $request, TransactionReportExcel $export, bool $generalOnly = false)
     {
         $expenses = $this->expenseReportQuery($request)
+            ->when($generalOnly, fn ($query) => $query->where('expenses.expense_type', 'GENERAL'))
             ->leftJoin('chart_accounts', 'chart_accounts.id', '=', 'expenses.chart_account_id')
             ->select('expenses.expense_date as date', 'expenses.description', 'expenses.amount', 'chart_accounts.code')
             ->orderBy('expenses.expense_date')->orderBy('expenses.id')->toBase()->cursor()
@@ -288,7 +289,9 @@ class ReportController extends Controller
             $query->where(fn ($search) => $search
                 ->where('expenses.expense_no', 'like', "%{$term}%")
                 ->orWhere('expenses.description', 'like', "%{$term}%")
-                ->orWhere('expenses.reference_no', 'like', "%{$term}%"));
+                ->orWhere('expenses.reference_no', 'like', "%{$term}%")
+                ->orWhereHas('account', fn ($account) => $account->where('code', 'like', "%{$term}%")
+                    ->orWhere('name', 'like', "%{$term}%")));
         }
 
         return $query;

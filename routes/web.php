@@ -184,4 +184,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:KASIR,ACCOUNTING,ADMIN_ACCOUNTING,KEPALA_KEUANGAN,OWNER,DIREKTUR')->get('/excel/penerimaan',[InsuranceExcelController::class,'receipts'])->name('excel.receipts');
     Route::middleware('role:KASIR,ACCOUNTING,ADMIN_ACCOUNTING,KEPALA_KEUANGAN,OWNER,DIREKTUR')->get('/excel/penerimaan/bulanan', [ReportController::class, 'incomeExcel'])->name('excel.receipts.monthly');
     Route::middleware('role:KASIR,ACCOUNTING,ADMIN_ACCOUNTING,KEPALA_KEUANGAN,OWNER,DIREKTUR')->get('/excel/pengeluaran',[InsuranceExcelController::class,'expenses'])->name('excel.expenses');
+    Route::middleware('role:KASIR,ACCOUNTING,ADMIN_ACCOUNTING,KEPALA_KEUANGAN,OWNER,DIREKTUR')
+        ->get('/excel/pengeluaran/bulanan', [ReportController::class, 'expenseExcel'])
+        ->defaults('generalOnly', true)->name('excel.expenses.monthly');
 });

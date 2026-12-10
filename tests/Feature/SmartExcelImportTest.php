@@ -133,11 +133,74 @@ class SmartExcelImportTest extends ExpenseAccessTest
     {
         $this->get(route('accounting.excel-import', ['module' => 'expenses']))->assertForbidden();
         $this->accounting();
-        $response = $this->get(route('accounting.excel-import', ['module' => 'receipts', 'template' => 1]))->assertOk();
+        $response = $this->get(route('accounting.excel-import', ['module' => 'receipts', 'template' => 1, 'flat' => 1]))->assertOk();
         $path = $response->baseResponse->getFile()->getPathname();
         try {
             $rows = app(SmartExcelImport::class)->read($path);
             $this->assertSame('transaction_date', $rows[3][0]);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function test_grouped_income_import_skips_balances_and_subtotals_across_sheets(): void
+    {
+        ChartAccount::create(['code'=>'1.1.A','name'=>'Pendapatan','type'=>'REVENUE','normal_balance'=>'CREDIT']);
+        $book = new Spreadsheet;
+        foreach (['September' => 'Selasa 01 September 2026', 'Oktober' => 'Kamis, 01 Oktober 2026'] as $month => $date) {
+            $sheet = $month === 'September' ? $book->getActiveSheet() : $book->createSheet();
+            $sheet->setTitle($month.' 2026')->fromArray([
+                [$date],
+                [$month === 'September' ? 'Kode' : 'No.', 'Keterangan', 'N.Dokter', 'HD', 'RS', 'Jumlah'],
+                [null, 'Saldo Awal', null, null, null, 1000],
+                ['1.1.A', 'Pemasukan '.$month, 'Dokter Uji', 'HD Uji', 'RS Uji', 125.50],
+                [null, 'Subtotal Harian', null, null, null, '=SUM(F3:F4)'],
+                [null, 'Saldo', null, null, null, 9999],
+            ]);
+        }
+        $path = tempnam(sys_get_temp_dir(), 'monthly-import');
+        try {
+            IOFactory::createWriter($book, 'Xlsx')->save($path);
+            $url = route('cashier.excel-import', ['module' => 'receipts']);
+            $preview = $this->post($url, ['action' => 'upload',
+                'file' => new UploadedFile($path, 'pemasukan.xlsx', null, null, true),
+            ])->assertOk();
+            $this->assertCount(2, $preview->viewData('preview'));
+            $this->assertSame(['September 2026 · 4', 'Oktober 2026 · 4'], $preview->viewData('sources'));
+            $this->post($url, ['action' => 'confirm', 'token' => $preview->viewData('token'),
+                'mapping' => $preview->viewData('mapping'),
+            ])->assertOk()->assertViewHas('result', ['success' => 2, 'failed' => 0, 'skipped' => 0]);
+            $this->assertSame(['2026-09-01', '2026-10-01'], Receipt::orderBy('id')->get()
+                ->map(fn ($receipt) => $receipt->transaction_date->toDateString())->all());
+            $this->assertSame('Dokter Uji', Receipt::first()->doctor_name);
+        } finally {
+            $book->disconnectWorksheets();
+            unlink($path);
+        }
+    }
+
+    public function test_default_expense_template_imports_with_batch_payment_details(): void
+    {
+        $url = route('cashier.excel-import', ['module' => 'expenses']);
+        $response = $this->get($url.'?template=1')->assertDownload('Template_Pengeluaran.xlsx');
+        $path = tempnam(sys_get_temp_dir(), 'expense-template');
+        try {
+            file_put_contents($path, $response->streamedContent());
+            $book = IOFactory::load($path);
+            $sheet = $book->getActiveSheet();
+            $this->assertSame(['Kode', 'Keterangan', 'Jumlah'], $sheet->rangeToArray('A5:C5')[0]);
+            $sheet->fromArray([['5001', 'Pembelian', 150000], [null, null, '=SUM(C6:C6)']], null, 'A6');
+            IOFactory::createWriter($book, 'Xlsx')->save($path);
+            $preview = $this->post($url, ['action' => 'upload', 'worksheet' => $sheet->getTitle(),
+                'default_payment' => 'CASH', 'default_bank' => DB::table('cash_bank_accounts')->value('id'),
+                'file' => new UploadedFile($path, 'pengeluaran.xlsx', null, null, true),
+            ])->assertOk();
+            $this->assertCount(1, $preview->viewData('preview'));
+            $this->post($url, ['action' => 'confirm', 'token' => $preview->viewData('token'),
+                'mapping' => $preview->viewData('mapping'),
+            ])->assertOk()->assertViewHas('result', ['success' => 1, 'failed' => 0, 'skipped' => 0]);
+            $this->assertSame('150000.00', Expense::firstOrFail()->amount);
+            $book->disconnectWorksheets();
         } finally {
             unlink($path);
         }

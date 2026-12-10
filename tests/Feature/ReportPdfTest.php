@@ -24,6 +24,7 @@ class ReportPdfTest extends ExpenseAccessTest
             ['2026-10-01', 'Klinik A', 50.25, 'ACTIVE', $operator, $account],
             ['2026-10-01', 'Saldo Awal', 100.50, 'ACTIVE', $operator, null],
             ['2026-10-02', 'Layanan lain', 125, 'ACTIVE', $operator, $account],
+            ['2026-10-02', 'Saldo', 200, 'ACTIVE', $operator, null],
             ['2026-11-01', 'Klinik B', 10, 'ACTIVE', $operator, $account],
             ['2026-11-01', 'Klinik operator lain', 20, 'ACTIVE', $otherOperator, $account],
             ['2026-12-01', 'Klinik batal', 1000, 'CANCELLED', $operator, $account],
@@ -58,17 +59,22 @@ class ReportPdfTest extends ExpenseAccessTest
                 if ($query === []) {
                     $october = $book->getSheet(1);
                     $this->assertSame('PEMASUKAN OKTOBER 2026', $october->getCell('A1')->getValue());
-                    $this->assertSame('Kamis, 01 Oktober 2026', $october->getCell('A3')->getValue());
-                    $this->assertSame(['Kode', 'Keterangan', 'N.Dokter', 'HD', 'RS', 'Jumlah'], $october->rangeToArray('A4:F4')[0]);
-                    $this->assertSame('Saldo Awal', $october->getCell('B5')->getValue());
-                    $this->assertSame('001', $october->getCell('A5')->getValue());
-                    $this->assertEquals(150.75, $october->getCell('F7')->getCalculatedValue());
-                    $this->assertEquals(275.75, $october->getCell('F14')->getCalculatedValue());
+                    $this->assertArrayHasKey('A1:F2', $october->getMergeCells());
+                    $this->assertSame('Kamis 01 Oktober 2026', $october->getCell('A4')->getValue());
+                    $this->assertSame(['Kode', 'Keterangan', 'N.Dokter', 'HD', 'RS', 'Jumlah'], $october->rangeToArray('A5:F5')[0]);
+                    $this->assertSame('Saldo Awal', $october->getCell('B6')->getValue());
+                    $this->assertSame('001', $october->getCell('A6')->getValue());
+                    $this->assertSame('FFF0C9', $october->getStyle('F8')->getFill()->getStartColor()->getRGB());
+                    $this->assertEquals(150.75, $october->getCell('F8')->getCalculatedValue());
+                    $this->assertEquals(325, $october->getCell('F14')->getCalculatedValue());
+                    $this->assertEquals(175.25, $october->getCell('F16')->getCalculatedValue());
+                    $this->assertSame('SALDO TERCATAT PER JUMAT 02 OKTOBER 2026', $october->getCell('A17')->getValue());
+                    $this->assertEquals(325, $october->getCell('F17')->getCalculatedValue());
                 } elseif ($query === $filters) {
-                    $this->assertEquals(50.25, $book->getSheet(0)->getCell('F8')->getCalculatedValue());
-                    $this->assertEquals(10, $book->getSheet(1)->getCell('F8')->getCalculatedValue());
+                    $this->assertEquals(50.25, $book->getSheet(0)->getCell('F9')->getCalculatedValue());
+                    $this->assertEquals(10, $book->getSheet(1)->getCell('F9')->getCalculatedValue());
                 } else {
-                    $this->assertSame('Belum ada data pemasukan.', $book->getSheet(0)->getCell('A3')->getValue());
+                    $this->assertSame('Belum ada data pemasukan.', $book->getSheet(0)->getCell('A4')->getValue());
                 }
                 $book->disconnectWorksheets();
             } finally {
@@ -98,17 +104,22 @@ class ReportPdfTest extends ExpenseAccessTest
                 'description' => $description, 'amount' => $amount, 'status' => $status,
             ]);
         }
+        DB::table('expenses')->insert($base + [
+            'expense_no' => 'XLSX-REFERRAL', 'expense_date' => '2026-09-30', 'expense_type' => 'REFERRAL',
+            'description' => 'Referal', 'amount' => 99, 'status' => 'ACTIVE',
+        ]);
 
         $filters = ['date_from' => '2026-10-01', 'date_to' => '2026-11-01', 'q' => 'Obat'];
         $this->get(route('reports.expense', $filters))->assertOk()->assertSee('Export Excel')
             ->assertViewHas('total', fn ($total) => (float) $total === 85.75);
 
         foreach ([
-            [$filters, ['Oktober 2026', 'November 2026']],
-            [[], ['September 2026', 'Oktober 2026', 'November 2026']],
-            [['q' => 'tidak ditemukan'], ['Pengeluaran']],
-        ] as [$query, $sheetNames]) {
-            $response = $this->get(route('reports.expense.excel', $query + ['page' => 2]))
+            ['reports.expense.excel', $filters, ['Oktober 2026', 'November 2026']],
+            ['reports.expense.excel', [], ['September 2026', 'Oktober 2026', 'November 2026']],
+            ['reports.expense.excel', ['q' => 'tidak ditemukan'], ['Pengeluaran']],
+            ['excel.expenses.monthly', ['q' => 'Beban', 'date_to' => '2026-09-30'], ['September 2026']],
+        ] as [$route, $query, $sheetNames]) {
+            $response = $this->get(route($route, $query + ['page' => 2]))
                 ->assertOk()->assertDownload('Laporan_Pengeluaran.xlsx');
             $file = tempnam(sys_get_temp_dir(), 'expense-report-');
             try {
@@ -118,14 +129,18 @@ class ReportPdfTest extends ExpenseAccessTest
                 if ($query === $filters) {
                     $october = $book->getSheet(0);
                     $this->assertSame('PENGELUARAN OKTOBER 2026', $october->getCell('A1')->getValue());
-                    $this->assertSame('Kamis, 01 Oktober 2026', $october->getCell('A3')->getValue());
-                    $this->assertEquals(75.75, $october->getCell('C7')->getCalculatedValue());
-                    $this->assertEquals(75.75, $october->getCell('C9')->getCalculatedValue());
-                    $this->assertEquals(10, $book->getSheet(1)->getCell('C8')->getCalculatedValue());
+                    $this->assertArrayHasKey('A1:C2', $october->getMergeCells());
+                    $this->assertSame('Kamis, 01 Oktober 2026', $october->getCell('A4')->getValue());
+                    $this->assertSame('244C6B', $october->getStyle('C5')->getFill()->getStartColor()->getRGB());
+                    $this->assertEquals(75.75, $october->getCell('C8')->getCalculatedValue());
+                    $this->assertEquals(75.75, $october->getCell('C10')->getCalculatedValue());
+                    $this->assertEquals(10, $book->getSheet(1)->getCell('C9')->getCalculatedValue());
                 } elseif ($query === []) {
-                    $this->assertEquals(225.75, $book->getSheet(1)->getCell('C14')->getCalculatedValue());
+                    $this->assertEquals(225.75, $book->getSheet(1)->getCell('C15')->getCalculatedValue());
+                } elseif ($route === 'excel.expenses.monthly') {
+                    $this->assertEquals(25, $book->getSheet(0)->getCell('C9')->getCalculatedValue());
                 } else {
-                    $this->assertSame('Belum ada data pengeluaran.', $book->getSheet(0)->getCell('A3')->getValue());
+                    $this->assertSame('Belum ada data pengeluaran.', $book->getSheet(0)->getCell('A4')->getValue());
                 }
                 $book->disconnectWorksheets();
             } finally {

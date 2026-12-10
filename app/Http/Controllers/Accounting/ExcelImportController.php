@@ -28,6 +28,9 @@ class ExcelImportController extends Controller
         };
         $fields = $service->fields($module);
         if ($request->isMethod('get') && $request->boolean('template')) {
+            if ($module !== 'referrals' && !$request->boolean('flat')) {
+                return $service->groupedTemplate($module);
+            }
             return InsuranceExcel::download('template-'.$module.'.xlsx', array_keys($fields), [], 'Template Import: isi mulai baris 5; master menggunakan ID, kode, atau nama.');
         }
         $preview = [];
@@ -37,14 +40,33 @@ class ExcelImportController extends Controller
         $overrides = [];
         $token = null;
         $result = null;
+        $sources = $ignoredSheets = [];
         $store = Cache::store('file');
         if ($request->isMethod('post')) {
             $action = $request->validate(['action' => 'required|in:upload,preview,confirm'])['action'];
             if ($action === 'upload') {
-                $request->validate(['file' => 'required|file|extensions:xlsx,xls|max:10240', 'header_row' => 'nullable|integer|min:1|max:30']);
-                $all = $service->read($request->file('file')->getRealPath());
+                $options = $request->validate([
+                    'file' => 'required|file|extensions:xlsx,xls|max:10240',
+                    'header_row' => 'nullable|integer|min:1|max:30',
+                    'worksheet' => 'nullable|string|max:31',
+                    'default_payment' => 'nullable|in:CASH,TRANSFER,QRIS,CARD',
+                    'default_bank' => 'nullable|integer',
+                ]);
+                $grouped = null;
+                $path = $options['file']->getRealPath();
+                if ($module !== 'referrals' && !$request->filled('header_row')) {
+                    $sheets = $service->read($path, multiple: true, sheet: $options['worksheet'] ?? null);
+                    $defaults = $module === 'expenses' ? [
+                        'payment_method' => $options['default_payment'] ?? null,
+                        'cash_bank_account_id' => $options['default_bank'] ?? null,
+                    ] : [];
+                    $grouped = $service->groupedRows($sheets, $module, $defaults);
+                    $all = reset($sheets);
+                } else {
+                    $all = $service->read($path, sheet: $options['worksheet'] ?? null);
+                }
                 $headerIndex = $request->filled('header_row') ? $request->integer('header_row') - 1 : 0;
-                if (! $request->filled('header_row')) {
+                if (!$grouped && ! $request->filled('header_row')) {
                     $best = 0;
                     foreach (array_slice($all, 0, 30, true) as $i => $candidate) {
                         $score = count($service->mapping($candidate, $module));
@@ -54,14 +76,16 @@ class ExcelImportController extends Controller
                         }
                     }
                 }
-                $headers = $all[$headerIndex] ?? [];
-                $rows = array_slice($all, $headerIndex + 1, null, true);
+                $headers = $grouped['headers'] ?? $all[$headerIndex] ?? [];
+                $rows = $grouped['rows'] ?? array_slice($all, $headerIndex + 1, null, true);
+                $sources = $grouped['sources'] ?? [];
+                $ignoredSheets = $grouped['ignoredSheets'] ?? [];
                 if (count($rows) > SmartExcelImport::MAX_ROWS || ! $headers || ! $rows) {
                     throw ValidationException::withMessages(['file' => 'File kosong atau melebihi 5.000 baris.']);
                 }
                 $mapping = $service->infer($headers, $rows, $module);
                 $token = (string) Str::uuid();
-                $store->put('excel-import:'.$token, ['user' => $request->user()->id, 'module' => $module, 'scope' => $scope, 'rows' => $rows, 'headers' => $headers, 'mapping' => $mapping], now()->addMinutes(30));
+                $store->put('excel-import:'.$token, ['user' => $request->user()->id, 'module' => $module, 'scope' => $scope, 'rows' => $rows, 'headers' => $headers, 'mapping' => $mapping, 'sources' => $sources, 'ignoredSheets' => $ignoredSheets], now()->addMinutes(30));
             } else {
                 // Keep large previews below PHP's max_input_vars limit.
                 foreach (['overrides', 'skip'] as $field) {
@@ -77,6 +101,8 @@ class ExcelImportController extends Controller
                 abort_unless($batch && $batch['user'] === $request->user()->id && $batch['module'] === $module && ($batch['scope'] ?? null) === $scope, 419, 'Sesi impor kedaluwarsa. Unggah kembali.');
                 $rows = $batch['rows'];
                 $headers = $batch['headers'];
+                $sources = $batch['sources'] ?? [];
+                $ignoredSheets = $batch['ignoredSheets'] ?? [];
                 $mapping = $request->input('mapping', []);
                 $overrides = $request->input('overrides', []);
                 if ($action === 'confirm') {
@@ -89,8 +115,9 @@ class ExcelImportController extends Controller
                         try {
                             DB::transaction(function () use (&$result, $service, $module, $rows, $mapping, $overrides, $request) {
                                 $checked = $service->preview($rows, $mapping, $module, $request, $overrides);
+                                $skip = array_fill_keys($request->input('skip', []), true);
                                 foreach ($checked as $i => $row) {
-                                    if (in_array((string) $i, array_map('strval', $request->input('skip', [])), true) || $row['status'] === 'Duplicate') {
+                                    if (isset($skip[$i]) || $row['status'] === 'Duplicate') {
                                         $result['skipped']++;
 
                                         continue;
@@ -143,7 +170,7 @@ class ExcelImportController extends Controller
             }
         }
 
-        return view('accounting.imports.excel', compact('module', 'fields', 'headers', 'mapping', 'preview', 'token', 'result', 'overrides', 'returnRoute') + ['masters' => $service->masters($module)]);
+        return view('accounting.imports.excel', compact('module', 'fields', 'headers', 'mapping', 'preview', 'token', 'result', 'overrides', 'returnRoute', 'sources', 'ignoredSheets') + ['masters' => $service->masters($module)]);
     }
 
     private function signature(array $mapping, array $overrides): string
