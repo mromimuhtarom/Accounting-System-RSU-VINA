@@ -44,6 +44,7 @@ class ExcelImportController extends Controller
         $overrides = [];
         $token = null;
         $result = null;
+        $importBusy = false;
         $sources = $ignoredSheets = [];
         $defaults = [];
         $visiblePreview = $skipped = [];
@@ -170,7 +171,7 @@ class ExcelImportController extends Controller
                 if ($action === 'confirm') {
                     // Only confirm the exact server-side preview reviewed by this user.
                     abort_unless(($batch['signature'] ?? null) === $signature, 422, 'Mapping berubah. Jalankan preview kembali.');
-                    $result = $store->lock('excel-import-write', 1800)->block(10, function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults, $skipped, $draftKey) {
+                    $result = $this->tryImportWrite(function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults, $skipped, $draftKey) {
                         abort_unless($store->has('excel-import:'.$token), 419);
                         $result = ['success' => 0, 'failed' => 0, 'skipped' => 0];
                         try {
@@ -224,13 +225,17 @@ class ExcelImportController extends Controller
 
                         return $result;
                     });
+                    if ($result === null) {
+                        $importBusy = true;
+                        $action = 'busy';
+                    }
                 }
             }
         }
         if ($token && !$result) {
             $masters = $service->masters($module);
             $signature ??= $this->signature($mapping, $overrides, $module === 'expenses');
-            $preview = in_array($action, ['page', 'resume'], true) && ($batch['signature'] ?? null) === $signature && isset($batch['preview'])
+            $preview = in_array($action, ['page', 'resume', 'busy'], true) && ($batch['signature'] ?? null) === $signature && isset($batch['preview'])
                 ? $batch['preview']
                 : $service->preview($rows, $mapping, $module, $request, $overrides, $defaults, $sources, $masters);
             $batch['signature'] = $signature;
@@ -247,7 +252,7 @@ class ExcelImportController extends Controller
                 $visiblePreview = array_slice($preview, ($previewPage - 1) * self::PREVIEW_PER_PAGE, self::PREVIEW_PER_PAGE, true);
                 $expiry = now()->addHours(self::EXPENSE_DRAFT_HOURS);
             }
-            if ($action !== 'resume') {
+            if (!in_array($action, ['resume', 'busy'], true)) {
                 $store->put('excel-import:'.$token, $batch, $expiry);
                 if ($draftKey) {
                     $store->put($draftKey, $token, $expiry);
@@ -257,7 +262,28 @@ class ExcelImportController extends Controller
             $masters = $service->masters($module);
         }
 
-        return view('accounting.imports.excel', compact('module', 'fields', 'headers', 'mapping', 'preview', 'token', 'result', 'overrides', 'returnRoute', 'sources', 'ignoredSheets', 'visiblePreview', 'previewPage', 'lastPreviewPage', 'skipped', 'draftToken', 'masters'));
+        return response()->view('accounting.imports.excel', compact('module', 'fields', 'headers', 'mapping', 'preview', 'token', 'result', 'overrides', 'returnRoute', 'sources', 'ignoredSheets', 'visiblePreview', 'previewPage', 'lastPreviewPage', 'skipped', 'draftToken', 'masters', 'importBusy'), $importBusy ? 409 : 200);
+    }
+
+    private function tryImportWrite(callable $write): ?array
+    {
+        // The OS releases this lock when the worker closes the file or exits.
+        $handle = @fopen(storage_path('framework/cache/excel-import-write.lock'), 'c');
+        if ($handle === false) {
+            report(new \RuntimeException('File kunci konfirmasi impor Excel tidak dapat dibuka.'));
+
+            return null;
+        }
+
+        try {
+            if (!flock($handle, LOCK_EX | LOCK_NB)) {
+                return null;
+            }
+
+            return $write();
+        } finally {
+            fclose($handle);
+        }
     }
 
     private function signature(array $mapping, array $overrides, bool $preserveEmpty): string

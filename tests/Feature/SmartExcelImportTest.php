@@ -362,6 +362,34 @@ class SmartExcelImportTest extends ExpenseAccessTest
         $this->assertSame(0, JournalEntry::count());
     }
 
+    public function test_expense_confirmation_busy_keeps_draft_and_can_retry_after_lock_release(): void
+    {
+        $this->accounting();
+        $preview = $this->upload($this->expenseRows())->assertOk();
+        $payload = ['action' => 'confirm', 'token' => $preview->viewData('token'), 'mapping' => $preview->viewData('mapping')];
+        $url = route('accounting.excel-import', ['module' => 'expenses']);
+        $handle = fopen(storage_path('framework/cache/excel-import-write.lock'), 'c');
+        $this->assertTrue(flock($handle, LOCK_EX | LOCK_NB));
+        try {
+            $this->post($url, $payload)->assertStatus(409)->assertSee('Konfirmasi belum bisa dimulai');
+            $this->assertDatabaseCount('expenses', 0);
+        } finally {
+            fclose($handle);
+        }
+
+        $this->get($url.'?resume=1')->assertOk()->assertViewHas('token', $payload['token']);
+        $oldLock = \Illuminate\Support\Facades\Cache::store('file')->lock('excel-import-write', 1800);
+        $this->assertTrue($oldLock->get());
+        try {
+            $this->post($url, $payload)->assertOk()->assertViewHas('result', ['success' => 1, 'failed' => 0, 'skipped' => 0]);
+            $this->assertNotNull(Expense::firstOrFail()->journal);
+            $this->post($url, $payload)->assertStatus(419);
+            $this->assertDatabaseCount('expenses', 1);
+        } finally {
+            $oldLock->release();
+        }
+    }
+
     public function test_smart_excel_type_inference_master_override_and_repeated_rows(): void
     {
         $this->accounting();

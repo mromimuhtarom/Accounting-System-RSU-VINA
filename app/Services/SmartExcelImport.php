@@ -443,17 +443,13 @@ class SmartExcelImport
                     'referrals' => $controller->validated($rowRequest),
                     default => $controller->validatedData($rowRequest),
                 };
-                $extraRules = [
+                $extra = $module === 'expenses' ? [] : Validator::make($data, [
                     'payment_method' => ['nullable', 'in:CASH,TRANSFER,QRIS,CARD,GUARANTOR'],
                     'cash_bank_account_id' => ['nullable', 'exists:cash_bank_accounts,id'],
                     'guarantor_id' => ['nullable', 'exists:guarantors,id'],
                     'service_type' => ['nullable', Rule::in(array_keys(Receipt::SERVICE_TYPES))],
                     'transaction_no' => ['nullable', 'string', 'max:100'], 'expense_no' => ['nullable', 'string', 'max:100'],
-                ];
-                if ($module === 'expenses') {
-                    $extraRules = ['expense_no' => ['nullable', 'string', 'max:50']];
-                }
-                $extra = Validator::make($data, $extraRules)->validate();
+                ])->validate();
                 $data = array_merge($validated, $extra);
                 if ($module === 'receipts' && empty($data['payment_method'])) {
                     $warnings[] = 'Metode pembayaran kosong; jurnal menunggu kelengkapan.';

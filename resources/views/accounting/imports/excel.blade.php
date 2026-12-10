@@ -3,6 +3,7 @@
 <div class="page-head"><div><h1 class="page-title">Smart Excel Import — {{ $module === 'receipts' ? 'Pemasukan' : ($module === 'referrals' ? 'Pengeluaran Referral' : 'Pengeluaran') }}</h1><p class="page-sub">Upload Excel → Auto Mapping → Preview & Validation → Confirm Import → Result</p>@if($module === 'referrals')<p>Gunakan ID, kode, atau nama penerima yang tersedia di Master Penerima. Nama baru atau ambigu harus diperiksa di master terlebih dahulu.</p>@endif</div><a class="btn" href="{{ route($returnRoute) }}">Kembali</a></div>
 @if($errors->any())<div class="rsv-note rsv-warning">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
 @if(session('import_notice'))<div class="rsv-note rsv-warning" role="status">{{ session('import_notice') }}</div>@endif
+@if($importBusy)<div class="rsv-note rsv-warning" role="status">Konfirmasi belum bisa dimulai. Coba lagi setelah proses impor lain selesai. Pratinjau dan draf yang sudah disimpan masih tersedia.</div>@endif
 @if($result)
 <div class="card"><h3>Hasil Import</h3><p>Berhasil: <strong>{{ $result['success'] }}</strong> · Gagal validasi: <strong>{{ $result['failed'] }}</strong> · Dilewati / duplikat: <strong>{{ $result['skipped'] }}</strong></p><a class="btn" href="{{ url()->current() }}">Import file lain</a></div>
 @else
@@ -229,7 +230,14 @@ document.addEventListener('DOMContentLoaded', function () {
     token.form.addEventListener('input', function (event) {
         if (event.target.hasAttribute('data-import-original')) document.getElementById('confirm-import').disabled = true;
     });
-    token.form.addEventListener('submit', function () {
+    let confirming = false;
+    token.form.addEventListener('submit', function (event) {
+        if (confirming) {
+            event.preventDefault();
+            return;
+        }
+        confirming = event.submitter?.value === 'confirm';
+        if (confirming) event.submitter.textContent = 'Memproses impor…';
         const overrides = {}, skip = [];
         this.querySelectorAll('[name^="overrides["]:not([type="hidden"]), [data-money-field^="overrides["]').forEach(function (input) {
             const name = input.dataset.moneyField || input.name;

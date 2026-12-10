@@ -183,6 +183,7 @@ class ExpenseController extends Controller
             'cash_bank_account_id' => $mastersResolved ? ['required', 'integer'] : ['required', 'exists:cash_bank_accounts,id'],
             'reference_no' => ['nullable', 'string', 'max:100'],
             'attachment' => ['nullable', 'file', 'max:5120'],
+            ...($mastersResolved ? ['expense_no' => ['nullable', 'string', 'max:50']] : []),
         ]);
 
         if (!$mastersResolved && !$this->expenseAccounts()->whereKey($data['chart_account_id'])->exists()) {
