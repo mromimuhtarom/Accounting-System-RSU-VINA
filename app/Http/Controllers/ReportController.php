@@ -9,6 +9,7 @@ use App\Models\FinancialGroup;
 use App\Models\JournalLine;
 use App\Models\Receipt;
 use App\Services\CoaReportGroups;
+use App\Services\ExpenseReportExcel;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -198,12 +199,51 @@ class ReportController extends Controller
 
     public function expense(Request $r)
     {
-        $q = Expense::with('account.financialGroup')->where('status', 'ACTIVE');
-        $this->dateFilter($q, $r, 'expense_date');
+        $q = $this->expenseReportQuery($r)->with([
+            'account:id,code,name,financial_group_id',
+            'account.financialGroup:id,name,type,is_active',
+        ]);
         $total = (clone $q)->sum('amount');
-        $rows = \App\Support\TableSort::apply($q->orderBy('expense_date'), 'report-expense')->paginate(10)->withQueryString();
+        $rows = \App\Support\TableSort::apply($q->orderBy('expense_date')->orderBy('id'), 'report-expense')
+            ->paginate(10, ['id', 'expense_date', 'expense_no', 'chart_account_id', 'description', 'amount'])
+            ->withQueryString();
 
         return view('reports.expense', compact('rows', 'total'));
+    }
+
+    public function expenseExcel(Request $request, ExpenseReportExcel $export)
+    {
+        $expenses = $this->expenseReportQuery($request)
+            ->leftJoin('chart_accounts', 'chart_accounts.id', '=', 'expenses.chart_account_id')
+            ->select('expenses.expense_date', 'expenses.description', 'expenses.amount', 'chart_accounts.code')
+            ->orderBy('expenses.expense_date')->orderBy('expenses.id')->toBase()->cursor();
+
+        return $export->download($expenses);
+    }
+
+    private function expenseReportQuery(Request $request)
+    {
+        $filters = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'q' => ['nullable', 'string'],
+        ]);
+        $query = Expense::query()->where('expenses.status', 'ACTIVE');
+        if (isset($filters['date_from'])) {
+            $query->where('expenses.expense_date', '>=', $filters['date_from']);
+        }
+        if (isset($filters['date_to'])) {
+            $query->where('expenses.expense_date', '<=', $filters['date_to']);
+        }
+        $term = trim($filters['q'] ?? '');
+        if ($term !== '') {
+            $query->where(fn ($search) => $search
+                ->where('expenses.expense_no', 'like', "%{$term}%")
+                ->orWhere('expenses.description', 'like', "%{$term}%")
+                ->orWhere('expenses.reference_no', 'like', "%{$term}%"));
+        }
+
+        return $query;
     }
 
     // public function ledger(Request $r)

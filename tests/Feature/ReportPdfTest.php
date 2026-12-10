@@ -9,9 +9,67 @@ use App\Models\JournalEntry;
 use App\Models\Receipt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class ReportPdfTest extends ExpenseAccessTest
 {
+    public function test_expense_excel_groups_active_rows_by_month_and_uses_the_report_filters(): void
+    {
+        $this->prepareReport();
+        $base = [
+            'chart_account_id' => DB::table('chart_accounts')->where('code', '5001')->value('id'),
+            'created_by' => auth()->id(), 'payment_method' => 'CASH',
+            'cash_bank_account_id' => DB::table('cash_bank_accounts')->value('id'),
+        ];
+        foreach ([
+            ['2026-09-30', 'Obat', 25, 'ACTIVE'],
+            ['2026-10-01', 'Obat A', 50.25, 'ACTIVE'],
+            ['2026-10-01', 'Obat B', 25.50, 'ACTIVE'],
+            ['2026-10-02', 'Perlengkapan', 150, 'ACTIVE'],
+            ['2026-11-01', 'Obat C', 10, 'ACTIVE'],
+            ['2026-12-01', 'Obat batal', 1000, 'CANCELLED'],
+        ] as $index => [$date, $description, $amount, $status]) {
+            DB::table('expenses')->insert($base + [
+                'expense_no' => 'XLSX-'.$index, 'expense_date' => $date,
+                'description' => $description, 'amount' => $amount, 'status' => $status,
+            ]);
+        }
+
+        $filters = ['date_from' => '2026-10-01', 'date_to' => '2026-11-01', 'q' => 'Obat'];
+        $this->get(route('reports.expense', $filters))->assertOk()->assertSee('Export Excel')
+            ->assertViewHas('total', fn ($total) => (float) $total === 85.75);
+
+        foreach ([
+            [$filters, ['Oktober 2026', 'November 2026']],
+            [[], ['September 2026', 'Oktober 2026', 'November 2026']],
+            [['q' => 'tidak ditemukan'], ['Pengeluaran']],
+        ] as [$query, $sheetNames]) {
+            $response = $this->get(route('reports.expense.excel', $query + ['page' => 2]))
+                ->assertOk()->assertDownload('Laporan_Pengeluaran.xlsx');
+            $file = tempnam(sys_get_temp_dir(), 'expense-report-');
+            try {
+                file_put_contents($file, $response->streamedContent());
+                $book = IOFactory::load($file);
+                $this->assertSame($sheetNames, $book->getSheetNames());
+                if ($query === $filters) {
+                    $october = $book->getSheet(0);
+                    $this->assertSame('PENGELUARAN OKTOBER 2026', $october->getCell('A1')->getValue());
+                    $this->assertSame('Kamis, 01 Oktober 2026', $october->getCell('A3')->getValue());
+                    $this->assertEquals(75.75, $october->getCell('C7')->getCalculatedValue());
+                    $this->assertEquals(75.75, $october->getCell('C9')->getCalculatedValue());
+                    $this->assertEquals(10, $book->getSheet(1)->getCell('C8')->getCalculatedValue());
+                } elseif ($query === []) {
+                    $this->assertEquals(225.75, $book->getSheet(1)->getCell('C14')->getCalculatedValue());
+                } else {
+                    $this->assertSame('Belum ada data pengeluaran.', $book->getSheet(0)->getCell('A3')->getValue());
+                }
+                $book->disconnectWorksheets();
+            } finally {
+                unlink($file);
+            }
+        }
+    }
+
     public function test_yearly_expense_totals_include_all_active_rows_per_account_and_month(): void
     {
         $this->prepareReport();

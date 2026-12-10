@@ -3,7 +3,7 @@
 @section('content')
 <div class="card">
     <h2>Laporan Pengeluaran</h2>
-    @include('reports.partials_date_filter')
+    @include('reports.partials_date_filter', ['excelUrl' => route('reports.expense.excel'), 'showSearch' => true])
     <h3>Total Rp {{ number_format($total, 0, ',', '.') }}</h3>
 </div>
 <div class="card">

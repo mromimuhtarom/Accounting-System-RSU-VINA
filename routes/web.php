@@ -167,6 +167,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/tahunan', [ReportController::class, 'yearly'])->name('yearly');
         Route::get('/penerimaan', [ReportController::class, 'income'])->name('income');
         Route::get('/pengeluaran', [ReportController::class, 'expense'])->name('expense');
+        Route::get('/pengeluaran/excel', [ReportController::class, 'expenseExcel'])->name('expense.excel');
         Route::get('/bulanan/rincian', [ReportController::class, 'monthlyDetail'])->name('monthly.detail');
     });
     Route::middleware('role:ASURANSI,ACCOUNTING,ADMIN_ACCOUNTING,KEPALA_KEUANGAN,OWNER,DIREKTUR')->prefix('klaim-asuransi')->name('insurance.')->group(function(){
