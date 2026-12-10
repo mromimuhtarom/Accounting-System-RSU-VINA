@@ -212,10 +212,9 @@ class ReportController extends Controller
             ->select('receipts.transaction_date as date', 'chart_accounts.code', 'receipts.income_code',
                 'receipts.notes', 'receipts.patient_name', 'receipts.doctor_name', 'receipts.hd', 'receipts.rs', 'receipts.amount')
             ->orderBy('receipts.transaction_date')
-            ->orderByRaw("CASE WHEN LOWER(TRIM(receipts.notes)) = 'saldo awal' THEN 0 ELSE 1 END")
             ->orderBy('receipts.id')->toBase()->cursor()
             ->map(fn ($receipt) => (object) [
-                'date' => $receipt->date,
+                'date' => substr($receipt->date, 0, 10),
                 'amount' => $receipt->amount,
                 'opening' => strtolower(trim($receipt->notes ?? '')) === 'saldo awal',
                 'cells' => [
@@ -262,7 +261,7 @@ class ReportController extends Controller
             ->select('expenses.expense_date as date', 'expenses.description', 'expenses.amount', 'chart_accounts.code')
             ->orderBy('expenses.expense_date')->orderBy('expenses.id')->toBase()->cursor()
             ->map(fn ($expense) => (object) [
-                'date' => $expense->date,
+                'date' => substr($expense->date, 0, 10),
                 'amount' => $expense->amount,
                 'cells' => ['A' => $expense->code, 'B' => $expense->description],
             ]);
@@ -282,7 +281,7 @@ class ReportController extends Controller
             $query->where('expenses.expense_date', '>=', $filters['date_from']);
         }
         if (isset($filters['date_to'])) {
-            $query->where('expenses.expense_date', '<=', $filters['date_to']);
+            $query->where('expenses.expense_date', '<', CarbonImmutable::parse($filters['date_to'])->addDay()->toDateString());
         }
         $term = trim($filters['q'] ?? '');
         if ($term !== '') {

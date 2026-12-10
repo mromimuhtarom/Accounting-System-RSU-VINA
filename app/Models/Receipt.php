@@ -10,7 +10,8 @@ class Receipt extends Model {
     {
         foreach (['date_from' => '>=', 'date_to' => '<='] as $key => $operator) {
             if (filled($filters[$key] ?? null)) {
-                $query->where('receipts.transaction_date', $operator, $filters[$key]);
+                $bound = $key === 'date_to' ? $filters[$key].' 23:59:59.999999' : $filters[$key];
+                $query->where('receipts.transaction_date', $operator, $bound);
             }
         }
         foreach (['account_id' => 'chart_account_id', 'cashier_id' => 'cashier_id'] as $key => $column) {

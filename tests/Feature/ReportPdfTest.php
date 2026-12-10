@@ -13,6 +13,70 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class ReportPdfTest extends ExpenseAccessTest
 {
+    public function test_income_excel_groups_receipts_and_applies_the_display_filters(): void
+    {
+        $this->prepareReport();
+        $operator = auth()->id();
+        $otherOperator = \App\Models\User::factory()->create()->id;
+        $account = DB::table('chart_accounts')->where('code', '5001')->value('id');
+        foreach ([
+            ['2026-09-30', 'Klinik sebelum periode', 15, 'ACTIVE', $operator, $account],
+            ['2026-10-01', 'Klinik A', 50.25, 'ACTIVE', $operator, $account],
+            ['2026-10-01', 'Saldo Awal', 100.50, 'ACTIVE', $operator, null],
+            ['2026-10-02', 'Layanan lain', 125, 'ACTIVE', $operator, $account],
+            ['2026-11-01', 'Klinik B', 10, 'ACTIVE', $operator, $account],
+            ['2026-11-01', 'Klinik operator lain', 20, 'ACTIVE', $otherOperator, $account],
+            ['2026-12-01', 'Klinik batal', 1000, 'CANCELLED', $operator, $account],
+        ] as $index => [$date, $notes, $amount, $status, $cashier, $coa]) {
+            Receipt::create([
+                'transaction_no' => 'INCOME-XLSX-'.$index, 'transaction_date' => $date, 'notes' => $notes,
+                'amount' => $amount, 'status' => $status, 'cashier_id' => $cashier, 'chart_account_id' => $coa,
+                'income_code' => '001', 'doctor_name' => 'Dokter Uji', 'hd' => '01', 'rs' => '02',
+            ]);
+        }
+
+        $filters = [
+            'date_from' => '2026-10-01', 'date_to' => '2026-11-01', 'search' => 'Klinik',
+            'account_id' => $account, 'cashier_id' => $operator,
+        ];
+        $this->get(route('reports.income', $filters))->assertOk()->assertSee('Export Excel')
+            ->assertViewHas('total', fn ($total) => (float) $total === 60.25);
+
+        foreach ([
+            ['reports.income.excel', [], ['September 2026', 'Oktober 2026', 'November 2026']],
+            ['reports.income.excel', $filters, ['Oktober 2026', 'November 2026']],
+            ['excel.receipts.monthly', $filters, ['Oktober 2026', 'November 2026']],
+            ['reports.income.excel', ['search' => 'tidak ditemukan'], ['Pemasukan']],
+        ] as [$route, $query, $names]) {
+            $response = $this->get(route($route, $query + ['page' => 2]))
+                ->assertOk()->assertDownload('Laporan_Pemasukan.xlsx');
+            $file = tempnam(sys_get_temp_dir(), 'income-report-');
+            try {
+                file_put_contents($file, $response->streamedContent());
+                $book = IOFactory::load($file);
+                $this->assertSame($names, $book->getSheetNames());
+                if ($query === []) {
+                    $october = $book->getSheet(1);
+                    $this->assertSame('PEMASUKAN OKTOBER 2026', $october->getCell('A1')->getValue());
+                    $this->assertSame('Kamis, 01 Oktober 2026', $october->getCell('A3')->getValue());
+                    $this->assertSame(['Kode', 'Keterangan', 'N.Dokter', 'HD', 'RS', 'Jumlah'], $october->rangeToArray('A4:F4')[0]);
+                    $this->assertSame('Saldo Awal', $october->getCell('B5')->getValue());
+                    $this->assertSame('001', $october->getCell('A5')->getValue());
+                    $this->assertEquals(150.75, $october->getCell('F7')->getCalculatedValue());
+                    $this->assertEquals(275.75, $october->getCell('F14')->getCalculatedValue());
+                } elseif ($query === $filters) {
+                    $this->assertEquals(50.25, $book->getSheet(0)->getCell('F8')->getCalculatedValue());
+                    $this->assertEquals(10, $book->getSheet(1)->getCell('F8')->getCalculatedValue());
+                } else {
+                    $this->assertSame('Belum ada data pemasukan.', $book->getSheet(0)->getCell('A3')->getValue());
+                }
+                $book->disconnectWorksheets();
+            } finally {
+                unlink($file);
+            }
+        }
+    }
+
     public function test_expense_excel_groups_active_rows_by_month_and_uses_the_report_filters(): void
     {
         $this->prepareReport();

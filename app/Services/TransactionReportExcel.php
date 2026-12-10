@@ -61,7 +61,12 @@ class TransactionReportExcel
         $sheet->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);
 
         $row = 3;
-        foreach ($transactions->groupBy('date') as $date => $day) {
+        $days = $transactions->chunkWhile(fn ($transaction, $key, $day) => $transaction->date === $day->first()->date);
+        foreach ($days as $day) {
+            $date = $day->first()->date;
+            if ($name === 'Pemasukan') {
+                $day = $day->sortByDesc('opening');
+            }
             $sheet->mergeCells("A{$row}:{$amount}{$row}")
                 ->setCellValue("A{$row}", CarbonImmutable::parse($date)->locale('id')->isoFormat('dddd, DD MMMM YYYY'));
             $sheet->getStyle("A{$row}")->getFont()->setBold(true);
