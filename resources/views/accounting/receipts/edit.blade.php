@@ -5,6 +5,9 @@
     <a class="btn" href="{{ route('accounting.receipts.index') }}">Lihat Semua Penerimaan</a>
 </div>
 <div class="card">
+    @if(!($isInsurance ?? false))
+        <div class="actions"><a class="btn" href="{{ route(($routePrefix ?? 'accounting.receipts').'.edit', ['receipt' => $receipt, 'doctor' => 1]) }}">Edit Nama Dokter Saja</a></div>
+    @endif
     <form method="POST" action="{{ route('accounting.receipts.update', $receipt) }}">
         @csrf
         @method('PUT')

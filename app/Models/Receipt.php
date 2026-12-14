@@ -44,6 +44,21 @@ class Receipt extends Model {
     public function guarantor(){return $this->belongsTo(Guarantor::class);}
     public function cashBankAccount(){return $this->belongsTo(CashBankAccount::class);}
     public function cashier(){return $this->belongsTo(User::class,'cashier_id');}
+    public function bpjsClaimPayments()
+    {
+        return $this->hasMany(BpjsClaimPayment::class);
+    }
+
+    public function financialFieldsLocked(): bool
+    {
+        if (!array_key_exists('journal_exists', $this->getAttributes())
+            || !array_key_exists('bpjs_claim_payments_exists', $this->getAttributes())) {
+            $this->loadExists(['journal', 'bpjsClaimPayments']);
+        }
+
+        return $this->journal_exists || $this->bpjs_claim_payments_exists;
+    }
+
     public function journal(){return $this->morphOne(JournalEntry::class,'source');}
     public function referralExpense(){return $this->hasOne(Expense::class)->where('expense_type','REFERRAL');}
 }

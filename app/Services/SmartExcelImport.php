@@ -451,6 +451,9 @@ class SmartExcelImport
                 $data = array_merge($validated, $extra);
                 if ($module === 'receipts' && empty($data['payment_method'])) {
                     $warnings[] = 'Metode pembayaran kosong; jurnal menunggu kelengkapan.';
+                } elseif ($module === 'receipts' && in_array($data['payment_method'], array_keys(self::EXPENSE_PAYMENTS), true)
+                    && empty($data['cash_bank_account_id'])) {
+                    $warnings[] = 'Kas/Bank kosong; jurnal menunggu kelengkapan.';
                 }
             } catch (ValidationException $e) {
                 $errors = $e->validator->errors()->all();
@@ -463,7 +466,7 @@ class SmartExcelImport
                 $duplicate = isset($seen[$key]) || $this->duplicateReferral($data);
                 $seen[$key] = true;
             }
-            $result[$index] = ['raw' => $raw, 'data' => $data, 'status' => $errors ? 'Error' : ($duplicate ? 'Duplicate' : ($warnings ? 'Warning' : 'Valid')), 'messages' => array_merge($errors, $warnings)];
+            $result[$index] = ['raw' => $raw, 'data' => $data, 'status' => $errors ? 'Error' : ($duplicate ? 'Duplicate' : ($warnings ? 'Warning' : 'Valid')), 'messages' => array_merge($errors, $warnings), 'hasWarnings' => (bool) $warnings];
         }
 
         return $module === 'referrals' ? $result : $this->markTransactionDuplicates($result, $module, $sources, $skipped);
@@ -481,7 +484,7 @@ class SmartExcelImport
         $date = $receipt ? 'transaction_date' : 'expense_date';
         $description = $receipt ? 'notes' : 'description';
         $number = $receipt ? 'transaction_no' : 'expense_no';
-        $dates = $accounts = $numbers = $keysByRow = $candidates = [];
+        $dates = $accounts = $numbers = $keysByRow = $candidates = $receiptCandidates = [];
         $skip = $receipt ? array_fill_keys($skipped, true) : [];
         foreach ($rows as $index => $row) {
             if (isset($skip[$index]) || $row['status'] === 'Error') {
@@ -493,6 +496,9 @@ class SmartExcelImport
             if (($data[$number] ?? '') !== '') {
                 $numbers[$data[$number]] = $data[$number];
             }
+            if ($receipt) {
+                $receiptCandidates[$this->transactionKey($data, $date, $description)] = true;
+            }
             $keysByRow[$index] = $this->transactionKeys($data, $date, $description, $number);
             foreach (array_keys($keysByRow[$index]) as $key) {
                 $candidates[$key] = true;
@@ -503,7 +509,7 @@ class SmartExcelImport
         }
 
         $days = array_keys($dates);
-        $seen = [];
+        $seen = $storedDoctors = [];
         $columns = [$date, 'chart_account_id', $description, 'amount'];
         if ($receipt) {
             $columns[] = 'doctor_name';
@@ -514,6 +520,12 @@ class SmartExcelImport
         foreach ($existing as $record) {
             if (!isset($dates[substr($record->{$date}, 0, 10)])) {
                 continue;
+            }
+            if ($receipt) {
+                $baseKey = $this->transactionKey((array) $record, $date, $description);
+                if (isset($receiptCandidates[$baseKey])) {
+                    $storedDoctors[$baseKey][trim($record->doctor_name ?? '')] = true;
+                }
             }
             foreach (array_keys($this->transactionKeys((array) $record, $date, $description, $number)) as $key) {
                 if (isset($candidates[$key])) {
@@ -531,6 +543,19 @@ class SmartExcelImport
             }
         }
         foreach ($keysByRow as $index => $keys) {
+            if ($receipt) {
+                $data = $rows[$index]['data'];
+                $doctor = trim($data['doctor_name'] ?? '');
+                $doctors = $storedDoctors[$this->transactionKey($data, $date, $description)] ?? [];
+                if ($doctors && !isset($doctors[$doctor]) && ($doctor === '' || isset($doctors['']))) {
+                    $rows[$index]['status'] = 'Duplicate';
+                    $rows[$index]['hasWarnings'] = true;
+                    $rows[$index]['messages'][] = $doctor === ''
+                        ? 'Tanggal, COA, keterangan, dan nominal sama dengan data tersimpan; nama dokter di Excel kosong.'
+                        : 'Tanggal, COA, keterangan, dan nominal sama dengan data tersimpan; nama dokter di database kosong.';
+                    continue;
+                }
+            }
             foreach ($keys as $key => $reason) {
                 if (isset($seen[$key])) {
                     $rows[$index]['status'] = 'Duplicate';
@@ -559,19 +584,14 @@ class SmartExcelImport
 
     private function transactionKeys(array $data, string $date, string $description, string $number): array
     {
-        $day = substr($data[$date], 0, 10);
         $keys = [];
         if (!empty($data['chart_account_id'])) {
-            $text = trim($data[$description] ?? '');
-            $prefix = "transaction:{$day}:{$data['chart_account_id']}";
-            $amount = $data['amount'];
-            $cents = LedgerAmounts::cents(is_float($amount) ? number_format($amount, 2, '.', '') : $amount);
+            $key = $this->transactionKey($data, $date, $description);
             if ($number === 'expense_no') {
-                $keys["{$prefix}:{$cents}:{$text}"] = 'Tanggal, COA, keterangan, dan nominal sama.';
+                $keys[$key] = 'Tanggal, COA, keterangan, dan nominal sama.';
             } else {
                 $doctor = trim($data['doctor_name'] ?? '');
-                $key = $prefix.':'.$cents.':'.strlen($text).':'.$text.':'.$doctor;
-                $keys[$key] = 'Tanggal, COA, keterangan, nama dokter, dan nominal sama.';
+                $keys[$key.':'.$doctor] = 'Tanggal, COA, keterangan, nama dokter, dan nominal sama.';
             }
         }
         if ($number === 'expense_no' && !empty($data[$number])) {
@@ -579,6 +599,16 @@ class SmartExcelImport
         }
 
         return $keys;
+    }
+
+    private function transactionKey(array $data, string $date, string $description): string
+    {
+        $day = substr($data[$date], 0, 10);
+        $text = trim($data[$description] ?? '');
+        $amount = $data['amount'];
+        $cents = LedgerAmounts::cents(is_float($amount) ? number_format($amount, 2, '.', '') : $amount);
+
+        return "transaction:{$day}:{$data['chart_account_id']}:{$cents}:".strlen($text).':'.$text;
     }
 
     public function duplicateReferral(array $data): bool

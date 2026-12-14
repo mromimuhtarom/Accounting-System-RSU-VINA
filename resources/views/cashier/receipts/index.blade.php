@@ -94,28 +94,30 @@
                     <td class="money">Rp {{ number_format($r->amount, 0, ',', '.') }}</td>
                     <td>{{ $r->cashier?->name ?? 'Tidak diketahui' }}</td>
                     <td>
-                        @if($r->journal)
+                        @if($r->journal_exists)
                             <span class="badge">Sudah Dijurnal</span>
                         @else
                             <span class="badge" style="background:#ecfdf3;color:#15803d">Belum Dijurnal</span>
                         @endif
                     </td>
                     <td>
-                        @if(($isInsurance ? (int)$r->cashier_id === (int)auth()->id() : auth()->user()->canManageTransaction($r->cashier_id)) && !$r->journal && !in_array($r->id, $bpjsLinkedIds))
+                        @php
+                            $ownsReceipt = (int) $r->cashier_id === (int) auth()->id();
+                            $locked = $r->financialFieldsLocked();
+                        @endphp
+                        @if(!$isInsurance || ($ownsReceipt && !$locked))
                             <div class="actions">
-                                <a class="btn" href="{{ route($routePrefix . '.edit', $r) }}">Edit</a>
-
-                                @if(!$r->referralExpense)
-                                    <form method="POST" action="{{ route($routePrefix . '.destroy', $r) }}" onsubmit="return confirm('Hapus pemasukan {{ $r->transaction_no }}?')">
+                                <a class="btn" href="{{ route($routePrefix.'.edit', $r) }}">{{ $locked ? 'Edit Nama Dokter' : 'Edit' }}</a>
+                                @if(($ownsReceipt || $canDeleteAll) && !$locked && !$r->referral_expense_exists)
+                                    <form method="POST" action="{{ route($routePrefix.'.destroy', $r) }}" onsubmit="return confirm('Hapus pemasukan {{ $r->transaction_no }}?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button class="btn danger" type="submit">Delete</button>
+                                        <button class="btn danger" type="submit">Hapus</button>
                                     </form>
                                 @endif
-
                             </div>
                         @else
-                            <span class="muted">{{ $r->journal ? 'Sudah dijurnal' : (in_array($r->id, $bpjsLinkedIds) ? 'Terkait pelunasan BPJS' : 'Lihat saja') }}</span>
+                            <span class="muted">{{ $r->journal_exists ? 'Sudah dijurnal' : ($r->bpjs_claim_payments_exists ? 'Terkait pelunasan BPJS' : 'Lihat saja') }}</span>
                         @endif
                     </td>
                 </tr>

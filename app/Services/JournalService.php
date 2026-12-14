@@ -13,36 +13,36 @@ class JournalService
 {
     public function fromReceipt(Receipt $receipt, int $userId): JournalEntry
     {
-        if ($receipt->status !== 'ACTIVE') {
-            throw ValidationException::withMessages(['journal' => 'Penerimaan tidak aktif.']);
-        }
-        if ($receipt->journal()->exists()) {
-            throw ValidationException::withMessages(['journal' => 'Transaksi ini sudah memiliki jurnal.']);
-        }
+        return DB::transaction(function () use ($receipt, $userId) {
+            $receipt = Receipt::query()->lockForUpdate()->findOrFail($receipt->getKey());
+            if ($receipt->status !== 'ACTIVE') {
+                throw ValidationException::withMessages(['journal' => 'Penerimaan tidak aktif.']);
+            }
+            if ($receipt->journal()->exists()) {
+                throw ValidationException::withMessages(['journal' => 'Transaksi ini sudah memiliki jurnal.']);
+            }
 
-        if (\Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->where('receipt_id', $receipt->id)->exists()) {
-            throw ValidationException::withMessages(['journal'=>'Pelunasan klaim BPJS perlu jurnal Bank/Piutang BPJS, bukan jurnal pendapatan.']);
-        }
-        $receipt->load(['serviceUnit.revenueAccount', 'cashBankAccount.chartAccount', 'guarantor']);
+            if (\Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->where('receipt_id', $receipt->id)->exists()) {
+                throw ValidationException::withMessages(['journal'=>'Pelunasan klaim BPJS perlu jurnal Bank/Piutang BPJS, bukan jurnal pendapatan.']);
+            }
+            $receipt->load(['serviceUnit.revenueAccount', 'cashBankAccount.chartAccount', 'guarantor']);
 
-        if (!$receipt->service_unit_id || (!$receipt->cash_bank_account_id && !$receipt->guarantor_id)) {
-            throw ValidationException::withMessages([
-                'journal' => 'Pemasukan format buku kas belum memiliki mapping akun otomatis. Gunakan Jurnal Manual untuk transaksi ini.',
-            ]);
-        }
+            if (!$receipt->service_unit_id || (!$receipt->cash_bank_account_id && !$receipt->guarantor_id)) {
+                throw ValidationException::withMessages([
+                    'journal' => 'Pemasukan format buku kas belum memiliki mapping akun otomatis. Gunakan Jurnal Manual untuk transaksi ini.',
+                ]);
+            }
 
-        $revenue = $receipt->serviceUnit?->revenueAccount;
-        if (!$revenue) throw ValidationException::withMessages(['journal'=>'Revenue account unit pelayanan belum diset.']);
+            $revenue = $receipt->serviceUnit?->revenueAccount;
+            if (!$revenue) throw ValidationException::withMessages(['journal'=>'Revenue account unit pelayanan belum diset.']);
 
-        $debitAccount = $receipt->cashBankAccount?->chartAccount;
-        if ($receipt->payment_method === 'GUARANTOR') {
-            $code = $receipt->guarantor?->is_bpjs ? config('accounting.bpjs_receivable_account_code') : config('accounting.receivable_account_code');
-            $debitAccount = ChartAccount::where('code', $code)->first();
-        }
-        if (!$debitAccount) throw ValidationException::withMessages(['journal'=>'Account debit belum tersedia.']);
+            $debitAccount = $receipt->cashBankAccount?->chartAccount;
+            if ($receipt->payment_method === 'GUARANTOR') {
+                $code = $receipt->guarantor?->is_bpjs ? config('accounting.bpjs_receivable_account_code') : config('accounting.receivable_account_code');
+                $debitAccount = ChartAccount::where('code', $code)->first();
+            }
+            if (!$debitAccount) throw ValidationException::withMessages(['journal'=>'Account debit belum tersedia.']);
 
-        return DB::transaction(function () use ($receipt, $userId, $debitAccount, $revenue) {
-            if ($receipt->journal()->exists()) return $receipt->journal;
             $journal = $receipt->journal()->create([
                 'journal_no' => $this->number('JRN'),
                 'journal_date' => $receipt->transaction_date,

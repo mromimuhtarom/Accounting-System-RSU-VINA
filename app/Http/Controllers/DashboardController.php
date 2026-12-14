@@ -40,16 +40,19 @@ class DashboardController extends Controller
         }
 
         if ($role === 'KASIR') {
+            $today = today();
             $summary = Receipt::where('cashier_id', $request->user()->id)->where('status', 'ACTIVE')
-                ->where('transaction_date', today()->toDateString())
+                ->where('transaction_date', '>=', $today->toDateString())
+                ->where('transaction_date', '<', $today->addDay()->toDateString())
                 ->selectRaw("COUNT(*) AS today_count, COALESCE(SUM(CASE WHEN payment_method IN ('CASH','TRANSFER','QRIS','CARD') THEN amount ELSE 0 END),0) AS today_income")->first();
             $stats = ['today_count'=>(int) $summary->today_count, 'today_income'=>$summary->today_income];
         }
 
         if (in_array($role, ['ACCOUNTING','ADMIN_ACCOUNTING','ATASAN','FINANCE','KEPALA_KEUANGAN','DIREKTUR','OWNER'])) {
-            $period = [sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year)];
+            $start = sprintf('%04d-01-01', $year);
+            $end = sprintf('%04d-01-01', $year + 1);
             $active = Receipt::query()->where('receipts.status','ACTIVE')
-                ->whereBetween('receipts.transaction_date', $period);
+                ->where('receipts.transaction_date', '>=', $start)->where('receipts.transaction_date', '<', $end);
             // GUARANTOR menunjukkan mekanisme penjamin/tagihan, bukan bukti uang telah cair.
             // NULL harus ditinjau manual. Jangan dipindah otomatis menjadi kas atau BPJS.
             // One scan keeps all figures current without repeated aggregate queries.
@@ -80,7 +83,7 @@ class DashboardController extends Controller
             $incomeByGroup = CoaReportGroups::totals($receiptGroups, 'INCOME',
                 fn ($row) => CoaReportGroups::incomeCode($row->code, $row->category, (bool) $row->is_bpjs), $groups);
 
-            $expenseGroups = Expense::where('expenses.status', 'ACTIVE')->whereBetween('expense_date', $period)
+            $expenseGroups = Expense::where('expenses.status', 'ACTIVE')->where('expense_date', '>=', $start)->where('expense_date', '<', $end)
                 ->leftJoin('chart_accounts as coa', 'coa.id', '=', 'expenses.chart_account_id')
                 ->leftJoin('financial_groups as g', fn ($join) => $join->on('g.id', '=', 'coa.financial_group_id')
                     ->where('g.type', 'EXPENSE')->where('g.is_active', true))
@@ -88,8 +91,7 @@ class DashboardController extends Controller
             $expenseByGroup = CoaReportGroups::totals($expenseGroups, 'EXPENSE', fn ($row) => $row->code, $groups);
             $stats['expense'] = $expenseGroups->sum(fn ($row) => LedgerAmounts::cents($row->total)) / 100;
 
-            $recent = Receipt::query()
-                ->where('status','ACTIVE')->whereBetween('transaction_date', $period)
+            $recent = (clone $active)
                 ->orderByDesc('transaction_date')->orderByDesc('id')->limit(8);
             $relations = ['account:id,code,name','patient','serviceUnit','guarantor','cashier','cashBankAccount'];
             if ($request->query('sort_table') === 'dashboard-receipts') {

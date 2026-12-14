@@ -92,14 +92,31 @@ class ExpenseAccessTest extends TestCase
         $role = DB::table('roles')->insertGetId(['application_id'=>$application, 'code'=>'ACCOUNTING', 'name'=>'Accounting']);
         $this->owner->roles()->attach($role);
         $this->actingAs($this->owner);
-        $this->expense();
+        $this->expense(['expense_date' => '2026-12-31']);
+        $this->expense(['expense_date' => '2027-01-01']);
+        foreach (['2026-12-31', '2027-01-01'] as $date) {
+            Receipt::create(['transaction_no' => 'CLOSE-'.$date, 'transaction_date' => $date,
+                'cashier_id' => $this->owner->id, 'amount' => 5000, 'payment_method' => 'CASH', 'status' => 'ACTIVE']);
+        }
         DB::enableQueryLog();
         $this->get(route('dashboard', ['tahun'=>2026]))->assertOk()
-            ->assertViewHas('stats', fn ($stats) => (float)$stats['income'] === 0.0
-                && (int)$stats['total_record_count'] === 0 && (float)$stats['expense'] === 150000.0);
+            ->assertViewHas('stats', fn ($stats) => (float)$stats['income'] === 5000.0
+                && (int)$stats['total_record_count'] === 1 && (float)$stats['expense'] === 150000.0)
+            ->assertViewHas('latestReceipts', fn ($receipts) => $receipts->pluck('transaction_no')->all() === ['CLOSE-2026-12-31']);
         $summaries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains(strtolower($query['query']), ' as income'));
         $this->assertCount(1, $summaries);
         DB::disableQueryLog();
+    }
+
+    public function test_cashier_dashboard_counts_receipts_written_on_today_only(): void
+    {
+        foreach ([today(), today()->addDay()] as $date) {
+            Receipt::create(['transaction_no' => 'DAILY-'.$date->toDateString(), 'transaction_date' => $date,
+                'cashier_id' => $this->cashier->id, 'amount' => 25000, 'payment_method' => 'TRANSFER', 'status' => 'ACTIVE']);
+        }
+
+        $this->get(route('dashboard'))->assertOk()->assertViewHas('stats', fn ($stats) =>
+            $stats['today_count'] === 1 && (float) $stats['today_income'] === 25000.0);
     }
 
     public function test_legacy_casemix_dashboard_can_open_without_the_legacy_bpjs_route(): void
@@ -260,19 +277,83 @@ class ExpenseAccessTest extends TestCase
         ]);
     }
 
-    public function test_cashier_cannot_edit_update_or_delete_other_users_transactions(): void
+    public function test_cashier_can_edit_other_users_receipts_but_not_delete_them_or_manage_their_expenses(): void
     {
         $expense = $this->expense();
+        $this->get(route('cashier.expenses.edit', $expense))->assertForbidden();
+        $this->put(route('cashier.expenses.update', $expense), ['amount' => 1])->assertForbidden();
+        $this->delete(route('cashier.expenses.destroy', $expense))->assertForbidden();
+
         $receipt = $this->receipt($this->owner->id);
-        foreach (['cashier.expenses' => $expense, 'cashier.receipts' => $receipt] as $prefix => $record) {
-            $this->get(route($prefix.'.edit', $record))->assertForbidden();
-            $this->put(route($prefix.'.update', $record), ['amount' => 1, 'created_by' => $this->cashier->id, 'cashier_id' => $this->cashier->id])->assertForbidden();
-            $this->delete(route($prefix.'.destroy', $record))->assertForbidden();
-            $this->assertNotNull($record->fresh());
+        $revenue = ChartAccount::create(['code' => '4001', 'name' => 'Pendapatan', 'type' => 'REVENUE', 'normal_balance' => 'CREDIT']);
+        $this->get(route('cashier.receipts.index'))->assertOk()
+            ->assertSee(route('cashier.receipts.edit', $receipt))
+            ->assertDontSee('action="'.route('cashier.receipts.destroy', $receipt).'"', false);
+        $this->get(route('cashier.receipts.edit', $receipt))->assertOk();
+        $this->get(route('cashier.receipts.edit', ['receipt' => $receipt, 'doctor' => 1]))
+            ->assertOk()->assertViewIs('transactions.receipt-doctor-edit');
+        $this->put(route('cashier.receipts.update', $receipt), ['doctor_name' => 'dr. Lama'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('cashier.receipts.index'));
+        $this->assertSame('dr. Lama', $receipt->fresh()->doctor_name);
+        $this->assertNull($receipt->fresh()->chart_account_id);
+
+        $this->put(route('cashier.receipts.update', $receipt), [
+            'transaction_date' => '2026-10-25', 'chart_account_id' => $revenue->id,
+            'notes' => 'Koreksi transaksi lama', 'amount' => 125000, 'doctor_name' => 'dr. Baru',
+            'cashier_id' => $this->cashier->id,
+        ])->assertSessionHasNoErrors()->assertRedirect(route('cashier.receipts.index'));
+        $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'amount' => 125000, 'doctor_name' => 'dr. Baru',
+            'cashier_id' => $this->owner->id]);
+        $this->assertDatabaseHas('activity_logs', ['subject_type' => Receipt::class, 'subject_id' => (string) $receipt->id,
+            'actor_id' => $this->cashier->id, 'action' => 'updated']);
+        $this->delete(route('cashier.receipts.destroy', $receipt))->assertForbidden();
+    }
+
+    public function test_locked_receipts_allow_doctor_corrections_for_cashier_and_accounting(): void
+    {
+        $posted = $this->receipt($this->owner->id);
+        $linked = $this->receipt($this->owner->id);
+        $journal = $posted->journal()->create(['journal_no' => 'LOCK-DOCTOR', 'journal_date' => '2026-10-25',
+            'description' => 'Jurnal penerimaan', 'status' => 'POSTED', 'created_by' => $this->owner->id]);
+        DB::table('bpjs_claim_payments')->insert(['receipt_id' => $linked->id]);
+
+        $accountingRole = DB::table('roles')->insertGetId(['application_id' => DB::table('applications')->value('id'),
+            'code' => 'ACCOUNTING', 'name' => 'Accounting']);
+        $this->owner->roles()->attach($accountingRole);
+
+        foreach (['cashier' => $this->cashier, 'accounting' => $this->owner] as $scope => $user) {
+            $this->actingAs($user);
+            $prefix = $scope.'.receipts';
+            foreach ([$posted, $linked] as $receipt) {
+                $editUrl = route($prefix.'.edit', $receipt);
+                $this->get(route($prefix.'.index'))->assertOk()->assertSee($editUrl)->assertSee('Edit Nama Dokter');
+                $this->get($editUrl)->assertOk()->assertViewIs('transactions.receipt-doctor-edit')
+                    ->assertDontSee('name="amount"', false);
+                $this->from($editUrl)->put(route($prefix.'.update', $receipt), ['doctor_name' => str_repeat('a', 151)])
+                    ->assertSessionHasErrors('doctor_name');
+                $this->from($editUrl)->put(route($prefix.'.update', $receipt), ['doctor_name' => 'dr. Tolak', 'amount' => 1])
+                    ->assertSessionHasErrors('transaction');
+                $this->put(route($prefix.'.update', $receipt), ['doctor_name' => 'dr. '.$scope])
+                    ->assertSessionHasNoErrors()->assertRedirect(route($prefix.'.index'));
+                $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'doctor_name' => 'dr. '.$scope, 'amount' => 100000]);
+            }
         }
-        $this->get(route('cashier.receipts.index'))->assertOk()->assertSee($receipt->transaction_no)
-            ->assertDontSee(route('cashier.receipts.edit', $receipt))
-            ->assertDontSee(route('cashier.receipts.destroy', $receipt));
+        $this->assertSame('POSTED', $journal->fresh()->status);
+        $this->assertDatabaseHas('bpjs_claim_payments', ['receipt_id' => $linked->id]);
+    }
+
+    public function test_manual_receipt_journal_uses_amount_saved_after_the_receipt_was_loaded(): void
+    {
+        $receipt = $this->receipt($this->cashier->id);
+        $revenue = ChartAccount::create(['code' => '4001', 'name' => 'Pendapatan', 'type' => 'REVENUE', 'normal_balance' => 'CREDIT']);
+        $receipt->serviceUnit()->update(['revenue_account_id' => $revenue->id]);
+        $receipt->update(['chart_account_id' => $revenue->id, 'cash_bank_account_id' => $this->cash->id]);
+        Receipt::whereKey($receipt->id)->update(['amount' => 123456.50]);
+
+        $journal = app(\App\Services\JournalService::class)->fromReceipt($receipt, $this->cashier->id);
+
+        $this->assertEquals(123456.50, $journal->lines()->sum('debit'));
+        $this->assertEquals(123456.50, $journal->lines()->sum('credit'));
     }
 
     public function test_cashier_can_manage_own_unposted_receipt(): void

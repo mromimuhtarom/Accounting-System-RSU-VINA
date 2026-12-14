@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChartAccount;
 use App\Models\Receipt;
 use App\Models\Guarantor;
+use App\Services\ReceiptEditing;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -15,21 +16,21 @@ class ReceiptController extends Controller
     {
         $visible = Receipt::query();
         if ($this->isInsurance()) $visible->whereHas('guarantor', fn ($q) => $q->whereIn('category', Guarantor::INSURANCE_CATEGORIES));
-        $query = (clone $visible)->with(['account', 'journal', 'referralExpense', 'cashier'])
+        $query = (clone $visible)->with(['account:id,code,name', 'cashier:id,name'])
+            ->withExists(['journal', 'referralExpense', 'bpjsClaimPayments'])
             ->latest('transaction_date')
             ->latest('id');
 
         $query->filterTransactions($request->only(['date_from', 'date_to', 'account_id', 'cashier_id', 'search']));
 
         $page = \App\Support\TableSort::apply($query, 'receipts')->paginate(10)->withQueryString();
-        $bpjsLinkedIds = \Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->whereIn('receipt_id', $page->getCollection()->pluck('id'))->pluck('receipt_id')->all();
 
         return view('cashier.receipts.index', [
             'receipts' => $page,
-            'bpjsLinkedIds' => $bpjsLinkedIds,
             'accounts' => $this->accounts(),
             'routePrefix' => $this->routePrefix(),
             'isInsurance' => $this->isInsurance(),
+            'canDeleteAll' => !$this->isInsurance() && $request->user()->canManageTransaction(null),
             'cashiers' => \App\Models\User::query()->whereIn('id', $visible->select('cashier_id')->whereNotNull('cashier_id'))->orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -68,16 +69,15 @@ class ReceiptController extends Controller
 
     public function edit(Request $request, Receipt $receipt)
     {
-        $this->ensureOwnedByCashier($request, $receipt);
-
-        if (\Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->where('receipt_id', $receipt->id)->exists()) {
-            return redirect()->route($this->routePrefix() . '.index')->with('error', 'Penerimaan terhubung dengan pelunasan BPJS; lakukan koreksi melalui rekonsiliasi BPJS.');
-        }
-
-        if ($receipt->journal()->exists()) {
-            return redirect()
-                ->route($this->routePrefix() . '.index')
-                ->with('error', 'Transaksi sudah dijurnal oleh Accounting sehingga tidak dapat diedit oleh Kasir.');
+        if ($this->isInsurance()) {
+            $this->ensureOwnedByCashier($request, $receipt);
+            if ($receipt->financialFieldsLocked()) {
+                return redirect()->route($this->routePrefix().'.index')->with('error', 'Penerimaan terkait jurnal atau pelunasan BPJS.');
+            }
+        } elseif ($request->boolean('doctor') || $receipt->financialFieldsLocked()) {
+            return view('transactions.receipt-doctor-edit', [
+                'receipt' => $receipt, 'routePrefix' => $this->routePrefix(),
+            ]);
         }
 
         return view('cashier.receipts.edit', [
@@ -91,19 +91,15 @@ class ReceiptController extends Controller
 
     public function update(Request $request, Receipt $receipt)
     {
-        $this->ensureOwnedByCashier($request, $receipt);
-
-        if (\Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->where('receipt_id', $receipt->id)->exists()) {
-            return redirect()->route($this->routePrefix() . '.index')->with('error', 'Penerimaan terhubung dengan pelunasan BPJS; lakukan koreksi melalui rekonsiliasi BPJS.');
+        if ($this->isInsurance()) {
+            $this->ensureOwnedByCashier($request, $receipt);
+            if ($receipt->financialFieldsLocked()) {
+                return redirect()->route($this->routePrefix().'.index')->with('error', 'Penerimaan terkait jurnal atau pelunasan BPJS.');
+            }
+            $receipt->update($this->validatedData($request));
+        } else {
+            app(ReceiptEditing::class)->update($receipt, $request, $this->validatedData(...));
         }
-
-        if ($receipt->journal()->exists()) {
-            return redirect()
-                ->route($this->routePrefix() . '.index')
-                ->with('error', 'Transaksi sudah dijurnal oleh Accounting sehingga tidak dapat diedit oleh Kasir.');
-        }
-
-        $receipt->update($this->validatedData($request));
 
         return redirect()
             ->route($this->routePrefix() . '.index')

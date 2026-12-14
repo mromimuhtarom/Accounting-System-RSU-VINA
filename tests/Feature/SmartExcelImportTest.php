@@ -495,8 +495,8 @@ class SmartExcelImportTest extends ExpenseAccessTest
             ['2026-10-25', '4001', 'Pemeriksaan', 'Dokter B', 100],
             ['2026-10-25', '4001', 'Pemeriksaan', 'Dokter A', '100,01'],
             ['2026-10-25', '4001', 'Pemeriksaan', 'Dokter B', '100,00'],
-            ['2026-10-25', '4001', 'Pemeriksaan', null, 100],
-            ['2026-10-25', '4001', 'Pemeriksaan', '', 100],
+            ['2026-10-25', '4001', 'Pemeriksaan tanpa dokter', null, 100],
+            ['2026-10-25', '4001', 'Pemeriksaan tanpa dokter', '', 100],
             ['2026-10-25', '4001', 'Pemeriksaan lain', 'Dokter A', 100, 'TEST-001'],
             ['2026-10-25', '4001', 'Kunjungan tambahan', 'Dokter A', 100, 'TEST-003'],
             ['2026-10-25', '4001', 'Kunjungan tambahan', 'Dokter A', 100, 'TEST-004'],
@@ -510,6 +510,36 @@ class SmartExcelImportTest extends ExpenseAccessTest
         $this->assertDatabaseCount('receipts', 8);
         $this->assertDatabaseHas('receipts', ['transaction_no' => 'TEST-004']);
         $this->assertDatabaseMissing('receipts', ['transaction_no' => 'TEST-003']);
+    }
+
+    public function test_receipt_import_skips_existing_matches_with_missing_doctor_and_preserves_warnings(): void
+    {
+        $this->accounting();
+        ChartAccount::create(['code' => '4001', 'name' => 'Pendapatan', 'type' => 'REVENUE', 'normal_balance' => 'CREDIT']);
+        $url = route('accounting.excel-import', ['module' => 'receipts']);
+        $header = ['Tanggal', 'COA', 'Keterangan', 'Dokter', 'Nominal', 'Metode Pembayaran'];
+        $seed = $this->upload([$header,
+            ['2026-08-01', '4001', 'Perawatan A', null, 11000000],
+            ['2026-08-01', '4001', 'Perawatan B', 'Dokter A', 11000000],
+        ], 'receipts')->assertOk();
+        $this->post($url, ['action' => 'confirm', 'token' => $seed->viewData('token'),
+            'mapping' => $seed->viewData('mapping'),
+        ])->assertOk()->assertViewHas('result', ['success' => 2, 'failed' => 0, 'skipped' => 0]);
+
+        $preview = $this->upload([$header,
+            ['2026-08-01', '4001', 'Perawatan A', 'Utama', 11000000, 'TRANSFER'],
+            ['2026-08-01', '4001', 'Perawatan B', null, 11000000],
+            ['2026-08-01', '4001', 'Perawatan B', 'Dokter B', 11000000],
+            ['2026-08-01', '4001', 'Perawatan A', 'Utama', '11000000,01'],
+        ], 'receipts')->assertOk()->assertSee('Duplicate + Warning')
+            ->assertSee('nama dokter di database kosong')->assertSee('nama dokter di Excel kosong')
+            ->assertSee('Kas/Bank kosong')->assertSee('Metode pembayaran kosong');
+        $this->assertSame(['Duplicate', 'Duplicate', 'Warning', 'Warning'],
+            array_values(array_column($preview->viewData('preview'), 'status')));
+        $this->post($url, ['action' => 'confirm', 'token' => $preview->viewData('token'),
+            'mapping' => $preview->viewData('mapping'),
+        ])->assertOk()->assertViewHas('result', ['success' => 2, 'failed' => 0, 'skipped' => 2]);
+        $this->assertDatabaseCount('receipts', 4);
     }
 
     public function test_receipt_editor_preserves_corrections_and_skips_across_preview_pages(): void
@@ -539,6 +569,35 @@ class SmartExcelImportTest extends ExpenseAccessTest
             ->assertOk()->assertViewHas('result', ['success' => 20, 'failed' => 0, 'skipped' => 1]);
         $this->assertDatabaseHas('receipts', ['notes' => 'Koreksi', 'amount' => 200.25, 'doctor_name' => null]);
         $this->assertDatabaseMissing('receipts', ['notes' => 'Pasien 2']);
+    }
+
+    public function test_receipt_import_without_bank_skips_journal_queries_and_keeps_audit_logs(): void
+    {
+        $this->accounting();
+        ChartAccount::create(['code' => '4001', 'name' => 'Pendapatan', 'type' => 'REVENUE', 'normal_balance' => 'CREDIT']);
+        $preview = $this->upload([
+            ['Tanggal', 'COA', 'Keterangan', 'Nominal', 'Metode Pembayaran'],
+            ['2026-10-25', '4001', 'Kas belum lengkap', 100, 'CASH'],
+            ['2026-10-25', '4001', 'Transfer belum lengkap', 200, 'TRANSFER'],
+        ], 'receipts')->assertOk();
+
+        DB::enableQueryLog();
+        try {
+            $this->post(route('accounting.excel-import', ['module' => 'receipts']), [
+                'action' => 'confirm', 'token' => $preview->viewData('token'), 'mapping' => $preview->viewData('mapping'),
+            ])->assertOk()->assertViewHas('result', ['success' => 2, 'failed' => 0, 'skipped' => 0]);
+            $journalQueries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'journal_entries'));
+            $receiptReads = collect(DB::getQueryLog())->filter(fn ($query) =>
+                str_starts_with($query['query'], 'select') && str_contains($query['query'], 'from "receipts"'));
+            $this->assertCount(0, $journalQueries);
+            $this->assertCount(1, $receiptReads);
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertDatabaseCount('receipts', 2);
+        $this->assertSame(2, DB::table('activity_logs')->where('subject_type', Receipt::class)
+            ->where('action', 'created')->count());
     }
 
     public function test_smart_excel_large_file_and_empty_rows(): void

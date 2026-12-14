@@ -10,7 +10,7 @@ class AppServiceProvider extends ServiceProvider
     {
         \Illuminate\Support\Facades\View::composer([
             'cashier.receipts.create', 'cashier.receipts.edit',
-            'accounting.receipts.create', 'accounting.receipts.edit', 'transactions.batch',
+            'accounting.receipts.create', 'accounting.receipts.edit', 'transactions.batch', 'transactions.receipt-doctor-edit',
         ], function ($view) {
             if ($view->name() === 'transactions.batch' && ($view->getData()['module'] ?? null) !== 'receipts') {
                 $view->with('doctorNames', collect());
@@ -24,10 +24,10 @@ class AppServiceProvider extends ServiceProvider
             $class = 'App\\Models\\'.$model;
             $class::observe(\App\Observers\ActivityObserver::class);
         }
-        // afterCommit avoids producing a journal for a rolled-back source transaction.
+        // Posting stays inside the source transaction when there is an open transaction.
         // Posting is deliberately skipped when data is uncertain; source entry still succeeds.
         $autopost = function ($model): void {
-            try { app(SafeJournalPosting::class)->post($model); }
+            try { app(SafeJournalPosting::class)->postNew($model); }
             catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('RSUVE journal autopost skipped',['type'=>get_class($model),'id'=>$model->id,'reason'=>$e->getMessage()]); }
         };
         Receipt::created($autopost);

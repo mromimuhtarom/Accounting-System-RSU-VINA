@@ -15,10 +15,9 @@ class SafeJournalPosting
         $reference = $record instanceof Receipt ? $record->transaction_no : $record->expense_no;
         if (JournalEntry::where('reference',$reference)->where('status','POSTED')->exists()) return [false,'Sudah ada jurnal dengan nomor referensi ini; perlu pemeriksaan duplikasi',null,null];
         if ($record instanceof Receipt) {
-            if ($record->payment_method === 'GUARANTOR') return [false,'Klaim penjamin: menunggu rekonsiliasi/konfirmasi pengakuan piutang',null,null];
-            if (!in_array($record->payment_method, ['CASH','TRANSFER','QRIS','CARD'], true)) return [false,'Metode pembayaran kosong atau belum terverifikasi',null,null];
-            if (!$record->cash_bank_account_id) return [false,'Rekening kas/bank penerimaan belum dipilih',null,null];
-            if (!$record->chart_account_id) return [false,'Akun pendapatan belum dipetakan',null,null];
+            if ($reason = $this->receiptPrerequisiteFailure($record)) {
+                return [false, $reason, null, null];
+            }
             $cash = CashBankAccount::with('chartAccount')->find($record->cash_bank_account_id);
             $revenue = ChartAccount::find($record->chart_account_id);
             if (!$cash?->chartAccount || !$revenue || $revenue->type !== 'REVENUE') return [false,'Pemetaan akun kas/bank atau pendapatan tidak valid',null,null];
@@ -33,6 +32,26 @@ class SafeJournalPosting
             return [true,'Siap dijurnal',$expenseAccount->id,$cash->chartAccount->id];
         }
         return [false,'Jenis data tidak didukung',null,null];
+    }
+
+    public function postNew(Receipt|Expense $record): array
+    {
+        // A just-created receipt with incomplete data cannot post a journal.
+        if ($record instanceof Receipt && ($reason = $this->receiptPrerequisiteFailure($record))) {
+            return [false, $reason];
+        }
+
+        return $this->post($record);
+    }
+
+    private function receiptPrerequisiteFailure(Receipt $record): ?string
+    {
+        if ($record->payment_method === 'GUARANTOR') return 'Klaim penjamin: menunggu rekonsiliasi/konfirmasi pengakuan piutang';
+        if (!in_array($record->payment_method, ['CASH','TRANSFER','QRIS','CARD'], true)) return 'Metode pembayaran kosong atau belum terverifikasi';
+        if (!$record->cash_bank_account_id) return 'Rekening kas/bank penerimaan belum dipilih';
+        if (!$record->chart_account_id) return 'Akun pendapatan belum dipetakan';
+
+        return null;
     }
 
     public function post($record): array

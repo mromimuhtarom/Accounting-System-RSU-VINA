@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChartAccount;
 use App\Models\Receipt;
 use App\Services\JournalService;
+use App\Services\ReceiptEditing;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -13,22 +14,16 @@ class ReceiptController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Receipt::with([
-            'account',
-            'cashier',
-            'journal',
-            'referralExpense',
-        ])->latest('transaction_date')
+        $query = Receipt::with(['account:id,code,name', 'cashier:id,name'])
+            ->withExists(['journal', 'referralExpense', 'bpjsClaimPayments'])->latest('transaction_date')
             ->latest('id');
 
         $query->filterTransactions($request->only(['date_from', 'date_to', 'account_id', 'search']));
 
         $page = \App\Support\TableSort::apply($query, 'receipts')->paginate(10)->withQueryString();
-        $bpjsLinkedIds = \Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->whereIn('receipt_id', $page->getCollection()->pluck('id'))->pluck('receipt_id')->all();
 
         return view('accounting.receipts.index', [
             'receipts' => $page,
-            'bpjsLinkedIds' => $bpjsLinkedIds,
             'accounts' => $this->accounts(),
         ]);
     }
@@ -71,16 +66,10 @@ class ReceiptController extends Controller
     public function edit(Receipt $receipt)
     {
         $this->requireAccountingReceiptEditor();
-        if (\Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->where('receipt_id', $receipt->id)->exists()) {
-            return back()->with('error', 'Penerimaan sudah dialokasikan ke klaim BPJS. Koreksi melalui proses rekonsiliasi, bukan mengubah transaksi langsung.');
-        }
-
-        if ($receipt->journal()->exists()) {
-            return redirect()
-                ->route('accounting.receipts.index')
-                ->withErrors([
-                    'transaction' => 'Transaksi yang sudah memiliki jurnal tidak dapat diubah.',
-                ]);
+        if (request()->boolean('doctor') || $receipt->financialFieldsLocked()) {
+            return view('transactions.receipt-doctor-edit', [
+                'receipt' => $receipt, 'routePrefix' => 'accounting.receipts',
+            ]);
         }
 
         return view('accounting.receipts.edit', [
@@ -92,19 +81,7 @@ class ReceiptController extends Controller
     public function update(Request $request, Receipt $receipt)
     {
         $this->requireAccountingReceiptEditor();
-        if (\Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->where('receipt_id', $receipt->id)->exists()) {
-            return back()->with('error', 'Penerimaan sudah dialokasikan ke klaim BPJS. Koreksi melalui proses rekonsiliasi, bukan mengubah transaksi langsung.');
-        }
-
-        if ($receipt->journal()->exists()) {
-            return back()->withErrors([
-                'transaction' => 'Transaksi yang sudah memiliki jurnal tidak dapat diubah.',
-            ]);
-        }
-
-        $receipt->update(
-            $this->validatedData($request, true)
-        );
+        app(ReceiptEditing::class)->update($receipt, $request, fn (Request $request) => $this->validatedData($request, true));
 
         return redirect()
             ->route('accounting.receipts.index')

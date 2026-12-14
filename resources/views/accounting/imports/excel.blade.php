@@ -29,6 +29,9 @@
     @if($module !== 'referrals')
         <p>Format bulanan membaca tanggal di atas tiap grup. Isi nama tab untuk impor satu worksheet. Jika melebihi 5.000 transaksi, impor per worksheet. Baris total dan saldo awal pemasukan dilewati.</p>
         <p>Baris dilewati sebagai duplikat jika {{ $module === 'expenses' ? 'tanggal, COA, keterangan, dan nominal' : 'tanggal, COA, keterangan, nama dokter, dan nominal' }} semuanya sama.</p>
+        @if($module === 'receipts')
+            <p>Jika nama dokter kosong di Excel atau database, baris juga dilewati saat empat kolom lainnya sama dengan data tersimpan.</p>
+        @endif
     @endif
     <p>Ukuran maksimal 10 MB. Format tabel memakai worksheet pertama atau yang dipilih. Gunakan ID, kode, atau nama master dan isi nominal sebagai angka.
         @if($module === 'expenses') Draf tersedia selama 24 jam sejak terakhir disimpan. @else Sesi impor berlaku 30 menit. @endif
@@ -72,7 +75,7 @@
                         <td>{{ $sources[$i] ?? ($i + 1) }}</td>
                         <td>@foreach($row['raw'] as $column => $value)<div><strong>{{ $headers[$column] ?? $column }}:</strong> {{ $value }}</div>@endforeach</td>
                         <td>@foreach($row['data'] as $field => $value)<div>{{ $field }}: {{ $value }}</div>@endforeach</td>
-                        <td><strong>{{ $row['status'] }}</strong>@foreach($row['messages'] as $message)<div>{{ $message }}</div>@endforeach</td>
+                        <td><strong>{{ $row['status'] === 'Duplicate' && ($row['hasWarnings'] ?? false) ? 'Duplicate + Warning' : $row['status'] }}</strong>@foreach($row['messages'] as $message)<div>{{ $message }}</div>@endforeach</td>
                         <td>
                             @if($transactionEditor)
                                 <button type="button" class="btn" data-expense-edit="{{ $i }}" data-expense-source="{{ $sources[$i] ?? ($i + 1) }}"

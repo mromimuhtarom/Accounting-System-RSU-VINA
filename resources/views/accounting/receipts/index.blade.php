@@ -81,11 +81,11 @@
                     <td>{{ $r->cashier?->name }}</td>
                     <td class="money">Rp {{ number_format($r->amount, 0, ',', '.') }}</td>
                     <td>
-                        @if(!$r->journal && !in_array($r->id, $bpjsLinkedIds))
+                        @if(!$r->financialFieldsLocked())
                             <div class="actions">
                                 <a class="btn" href="{{ route('accounting.receipts.edit', $r) }}">Edit</a>
 
-                                @if(!$r->referralExpense)
+                                @if(!$r->referral_expense_exists)
                                     <form method="POST" action="{{ route('accounting.receipts.destroy', $r) }}" onsubmit="return confirm('Hapus pemasukan {{ $r->transaction_no }}?')">
                                         @csrf
                                         @method('DELETE')
@@ -103,7 +103,8 @@
                                 @endif
                             </div>
                         @else
-                            <span class="badge">{{ $r->journal ? 'Sudah dijurnal' : 'Terkait pelunasan BPJS' }}</span>
+                            <a class="btn" href="{{ route('accounting.receipts.edit', $r) }}">Edit Nama Dokter</a>
+                            <span class="badge">{{ $r->journal_exists ? 'Sudah dijurnal' : 'Terkait pelunasan BPJS' }}</span>
                         @endif
                     </td>
                 </tr>
