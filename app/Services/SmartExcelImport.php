@@ -346,7 +346,7 @@ class SmartExcelImport
         return number_format((float) $value, 2, '.', '');
     }
 
-    public function preview(array $rows, array $mapping, string $module, Request $request, array $overrides = [], array $defaults = [], array $sources = [], ?array $masters = null): array
+    public function preview(array $rows, array $mapping, string $module, Request $request, array $overrides = [], array $defaults = [], array $sources = [], ?array $masters = null, array $skipped = []): array
     {
         $fields = $this->fields($module);
         $masters ??= $this->masters($module);
@@ -391,7 +391,10 @@ class SmartExcelImport
                 $value = trim((string) ($raw[$column] ?? ''));
                 $data[$field] = $value === '' ? null : $value;
             }
-            if ($module === 'expenses') {
+            if ($module === 'receipts' && $this->isSummary($data['notes'] ?? '', $module)) {
+                continue;
+            }
+            if ($module !== 'referrals') {
                 foreach ($overrides[$index] ?? [] as $field => $value) {
                     if (isset($fields[$field])) {
                         $value = trim((string) $value);
@@ -399,14 +402,9 @@ class SmartExcelImport
                     }
                 }
             }
-            if ($module === 'receipts' && $this->isSummary($data['notes'] ?? '', $module)) {
-                continue;
-            }
-            $canChooseServiceType = false;
             if ($module === 'receipts') {
                 $serviceType = preg_replace('/[\s-]+/u', '_', strtoupper($data['service_type'] ?? ''));
-                $canChooseServiceType = !isset(Receipt::SERVICE_TYPES[$serviceType]);
-                $data['service_type'] = ($canChooseServiceType ? ($overrides[$index]['service_type'] ?? $serviceType) : $serviceType) ?: null;
+                $data['service_type'] = $serviceType ?: null;
             }
             try {
                 $data[$dateField] = $this->date($data[$dateField] ?? '');
@@ -419,7 +417,7 @@ class SmartExcelImport
                     }
                 }
                 foreach ($lookup as $field => [$ids, $codes, $names]) {
-                    $value = $module === 'expenses' ? ($data[$field] ?? null) : ($overrides[$index][$field] ?? $data[$field] ?? null);
+                    $value = $module !== 'referrals' ? ($data[$field] ?? null) : ($overrides[$index][$field] ?? $data[$field] ?? null);
                     if ($value === null || $value === '') {
                         continue;
                     }
@@ -441,14 +439,14 @@ class SmartExcelImport
                 $validated = match ($module) {
                     'expenses' => $controller->validated($rowRequest, mastersResolved: true),
                     'referrals' => $controller->validated($rowRequest),
-                    default => $controller->validatedData($rowRequest),
+                    default => $controller->validatedData($rowRequest, mastersResolved: true),
                 };
                 $extra = $module === 'expenses' ? [] : Validator::make($data, [
                     'payment_method' => ['nullable', 'in:CASH,TRANSFER,QRIS,CARD,GUARANTOR'],
-                    'cash_bank_account_id' => ['nullable', 'exists:cash_bank_accounts,id'],
-                    'guarantor_id' => ['nullable', 'exists:guarantors,id'],
+                    'cash_bank_account_id' => ['nullable', $module === 'receipts' ? 'integer' : 'exists:cash_bank_accounts,id'],
+                    'guarantor_id' => ['nullable', $module === 'receipts' ? 'integer' : 'exists:guarantors,id'],
                     'service_type' => ['nullable', Rule::in(array_keys(Receipt::SERVICE_TYPES))],
-                    'transaction_no' => ['nullable', 'string', 'max:100'], 'expense_no' => ['nullable', 'string', 'max:100'],
+                    'transaction_no' => ['nullable', 'string', 'max:50'], 'expense_no' => ['nullable', 'string', 'max:100'],
                 ])->validate();
                 $data = array_merge($validated, $extra);
                 if ($module === 'receipts' && empty($data['payment_method'])) {
@@ -465,10 +463,10 @@ class SmartExcelImport
                 $duplicate = isset($seen[$key]) || $this->duplicateReferral($data);
                 $seen[$key] = true;
             }
-            $result[$index] = ['raw' => $raw, 'data' => $data, 'status' => $errors ? 'Error' : ($duplicate ? 'Duplicate' : ($warnings ? 'Warning' : 'Valid')), 'messages' => array_merge($errors, $warnings), 'canChooseServiceType' => $canChooseServiceType];
+            $result[$index] = ['raw' => $raw, 'data' => $data, 'status' => $errors ? 'Error' : ($duplicate ? 'Duplicate' : ($warnings ? 'Warning' : 'Valid')), 'messages' => array_merge($errors, $warnings)];
         }
 
-        return $module === 'referrals' ? $result : $this->markTransactionDuplicates($result, $module, $sources);
+        return $module === 'referrals' ? $result : $this->markTransactionDuplicates($result, $module, $sources, $skipped);
     }
 
     private function masterName(string $field, string $name): string
@@ -476,7 +474,7 @@ class SmartExcelImport
         return $field === 'referral_recipient_id' ? \App\Models\ReferralRecipient::normalizeName($name) : $this->normalize($name);
     }
 
-    private function markTransactionDuplicates(array $rows, string $module, array $sources): array
+    private function markTransactionDuplicates(array $rows, string $module, array $sources, array $skipped): array
     {
         $receipt = $module === 'receipts';
         $model = $receipt ? Receipt::query() : Expense::query();
@@ -484,14 +482,15 @@ class SmartExcelImport
         $description = $receipt ? 'notes' : 'description';
         $number = $receipt ? 'transaction_no' : 'expense_no';
         $dates = $accounts = $numbers = $keysByRow = $candidates = [];
+        $skip = $receipt ? array_fill_keys($skipped, true) : [];
         foreach ($rows as $index => $row) {
-            if ($row['status'] === 'Error') {
+            if (isset($skip[$index]) || $row['status'] === 'Error') {
                 continue;
             }
             $data = $row['data'];
             $dates[$data[$date]] = true;
             $accounts[$data['chart_account_id']] = true;
-            if (!empty($data[$number])) {
+            if (($data[$number] ?? '') !== '') {
                 $numbers[$data[$number]] = $data[$number];
             }
             $keysByRow[$index] = $this->transactionKeys($data, $date, $description, $number);
@@ -505,9 +504,9 @@ class SmartExcelImport
 
         $days = array_keys($dates);
         $seen = [];
-        $columns = [$date, 'chart_account_id', $description];
-        if (!$receipt) {
-            $columns[] = 'amount';
+        $columns = [$date, 'chart_account_id', $description, 'amount'];
+        if ($receipt) {
+            $columns[] = 'doctor_name';
         }
         $existing = (clone $model)->toBase()->select($columns)
             ->whereIntegerInRaw('chart_account_id', array_keys($accounts))
@@ -522,9 +521,13 @@ class SmartExcelImport
                 }
             }
         }
+        $usedNumbers = [];
         foreach (array_chunk($numbers, 500) as $chunk) {
             foreach ((clone $model)->whereIn($number, $chunk)->pluck($number) as $value) {
-                $seen['number:'.mb_strtolower($value)] = true;
+                $usedNumbers[mb_strtolower($value)] = true;
+                if (!$receipt) {
+                    $seen['number:'.mb_strtolower($value)] = true;
+                }
             }
         }
         foreach ($keysByRow as $index => $keys) {
@@ -532,14 +535,21 @@ class SmartExcelImport
                 if (isset($seen[$key])) {
                     $rows[$index]['status'] = 'Duplicate';
                     $rows[$index]['messages'][] = $reason;
-                    if (!$receipt) {
-                        $match = $seen[$key];
-                        $rows[$index]['messages'][] = $match === true
-                            ? 'Cocok dengan transaksi yang sudah tersimpan.'
-                            : 'Cocok dengan baris Excel '.($sources[$match] ?? ($match + 1)).' dalam file ini.';
-                    }
+                    $match = $seen[$key];
+                    $rows[$index]['messages'][] = $match === true
+                        ? 'Cocok dengan transaksi yang sudah tersimpan.'
+                        : 'Cocok dengan baris Excel '.($sources[$match] ?? ($match + 1)).' dalam file ini.';
                     continue 2;
                 }
+            }
+            if ($receipt && ($rows[$index]['data'][$number] ?? '') !== '') {
+                $value = mb_strtolower($rows[$index]['data'][$number]);
+                if (isset($usedNumbers[$value])) {
+                    $rows[$index]['status'] = 'Error';
+                    $rows[$index]['messages'][] = 'Nomor transaksi sudah digunakan. Ganti atau kosongkan nomor transaksi.';
+                    continue;
+                }
+                $usedNumbers[$value] = true;
             }
             $seen += array_fill_keys(array_keys($keys), $index);
         }
@@ -554,15 +564,17 @@ class SmartExcelImport
         if (!empty($data['chart_account_id'])) {
             $text = trim($data[$description] ?? '');
             $prefix = "transaction:{$day}:{$data['chart_account_id']}";
+            $amount = $data['amount'];
+            $cents = LedgerAmounts::cents(is_float($amount) ? number_format($amount, 2, '.', '') : $amount);
             if ($number === 'expense_no') {
-                $amount = $data['amount'];
-                $cents = LedgerAmounts::cents(is_float($amount) ? number_format($amount, 2, '.', '') : $amount);
                 $keys["{$prefix}:{$cents}:{$text}"] = 'Tanggal, COA, keterangan, dan nominal sama.';
             } else {
-                $keys["{$prefix}:{$text}"] = 'Tanggal, COA, dan keterangan sama.';
+                $doctor = trim($data['doctor_name'] ?? '');
+                $key = $prefix.':'.$cents.':'.strlen($text).':'.$text.':'.$doctor;
+                $keys[$key] = 'Tanggal, COA, keterangan, nama dokter, dan nominal sama.';
             }
         }
-        if (!empty($data[$number])) {
+        if ($number === 'expense_no' && !empty($data[$number])) {
             $keys['number:'.mb_strtolower($data[$number])] = 'Nomor transaksi sama.';
         }
 

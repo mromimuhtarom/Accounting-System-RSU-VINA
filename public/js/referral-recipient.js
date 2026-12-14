@@ -65,8 +65,9 @@
     });
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        sequence++;
         const submit = form.querySelector('[type="submit"]');
+        if (submit.disabled) return;
+        sequence++;
         submit.disabled = true;
         message.textContent = 'Menyimpan...';
         try {

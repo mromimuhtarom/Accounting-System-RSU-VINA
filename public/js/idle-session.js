@@ -88,16 +88,27 @@
         document.addEventListener(name, activity, { passive: true, capture: true });
     });
     const replaying = new WeakSet();
+    const renewing = new WeakSet();
     document.addEventListener('submit', (event) => {
         if (!check()) { event.preventDefault(); return; }
-        if (!keepSignedIn || replaying.has(event.target) || Date.now() - lastSent < 60000) return;
+        const form = event.target;
+        if (renewing.has(form)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (!keepSignedIn || replaying.has(form) || Date.now() - lastSent < 60000) return;
         // A sleeping tab may outlive the normal Laravel session. Restore it and
         // renew form CSRF tokens before sending the user's original submission.
         event.preventDefault();
         event.stopImmediatePropagation();
-        const form = event.target;
         const submitter = event.submitter;
+        const disableSubmitter = submitter && !submitter.disabled;
+        renewing.add(form);
+        if (disableSubmitter) submitter.disabled = true;
         sendActivity().then(ok => {
+            renewing.delete(form);
+            if (disableSubmitter) submitter.disabled = false;
             if (!ok || expired) {
                 if (!expired) window.alert('Sesi belum berhasil diperbarui. Periksa koneksi, lalu klik simpan kembali.');
                 return;

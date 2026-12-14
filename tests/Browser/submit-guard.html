@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Form submission guard regression</title>
+<pre id="result">RUNNING</pre>
+<form id="post-form" method="post">
+    <input name="_method" value="PATCH">
+    <button name="action" value="save">Save</button>
+    <button name="action" value="preview">Preview</button>
+    <button disabled>Unavailable</button>
+</form>
+<button type="submit" form="post-form">External submit</button>
+<form id="delete-form" method="post">
+    <input name="_method" value="DELETE">
+    <button>Delete</button>
+</form>
+<form id="invalid-form" method="post"><input required><button>Save</button></form>
+<form id="get-form" method="get"><button>Filter</button></form>
+<script src="../../public/js/submit-guard.js"></script>
+<script>
+const byId = id => document.getElementById(id);
+const submit = (form, submitter) => form.dispatchEvent(new SubmitEvent('submit', {
+    bubbles: true, cancelable: true, submitter,
+}));
+const assert = (condition, message) => { if (!condition) throw Error(message); };
+
+try {
+    const form = byId('post-form');
+    const [save, preview, unavailable] = form.querySelectorAll('button');
+    const external = document.querySelector('[form="post-form"]');
+    assert(submit(form, save), 'First POST is accepted');
+    assert(!submit(form, preview), 'A second action is blocked while the form is submitting');
+    const payload = new FormData(form, save);
+    assert(payload.get('action') === 'save' && payload.get('_method') === 'PATCH', 'The clicked action and edit method reach the server');
+    assert(save.disabled && preview.disabled && external.disabled && form.getAttribute('aria-busy') === 'true', 'All submit controls are disabled');
+
+    const deletion = byId('delete-form');
+    const deleteButton = deletion.querySelector('button');
+    let allowDelete = false;
+    let confirmations = 0;
+    deletion.onsubmit = () => { confirmations++; return allowDelete; };
+    assert(!submit(deletion, deleteButton) && !deleteButton.disabled, 'Canceling delete leaves the form usable');
+    allowDelete = true;
+    assert(submit(deletion, deleteButton), 'A later confirmation can proceed');
+    assert(new FormData(deletion, deleteButton).get('_method') === 'DELETE', 'The delete method reaches the server');
+    assert(deleteButton.disabled && !submit(deletion, deleteButton) && confirmations === 2, 'Duplicate deletes do not reopen confirmation');
+
+    const invalid = byId('invalid-form');
+    const invalidButton = invalid.querySelector('button');
+    invalid.requestSubmit(invalidButton);
+    assert(!invalidButton.disabled && !invalid.hasAttribute('aria-busy'), 'Native validation leaves the submit button available');
+
+    const get = byId('get-form');
+    const getButton = get.querySelector('button');
+    assert(submit(get, getButton) && submit(get, getButton) && !getButton.disabled, 'GET filters and downloads stay available');
+
+    window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+    assert(!save.disabled && !preview.disabled && !external.disabled && !deleteButton.disabled, 'Restored pages release previous locks');
+    assert(unavailable.disabled && !form.hasAttribute('aria-busy'), 'Originally disabled controls stay disabled');
+    byId('result').textContent = 'PASS';
+} catch (error) {
+    byId('result').textContent = 'FAIL: ' + error.message;
+}
+</script>

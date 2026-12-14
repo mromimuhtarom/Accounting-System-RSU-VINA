@@ -30,6 +30,7 @@ class ExcelImportController extends Controller
             'cashier' => $module === 'receipts' ? 'cashier.receipts.index' : 'cashier.expenses.index',
             default => $module === 'receipts' ? 'accounting.receipts.index' : 'accounting.pengeluaran.index',
         };
+        $paged = $module !== 'referrals';
         $fields = $service->fields($module);
         if ($request->isMethod('get') && $request->boolean('template')) {
             if ($module !== 'referrals' && !$request->boolean('flat')) {
@@ -71,7 +72,7 @@ class ExcelImportController extends Controller
             $previewPage = $batch['previewPage'] ?? 1;
         } elseif ($request->isMethod('post')) {
             $action = $request->validate(['action' => 'required|in:upload,preview,page,confirm'])['action'];
-            abort_if($action === 'page' && $module !== 'expenses', 422);
+            abort_if($action === 'page' && !$paged, 422);
             if ($action === 'upload') {
                 $options = $request->validate([
                     'file' => 'required|file|extensions:xlsx,xls|max:10240',
@@ -135,7 +136,7 @@ class ExcelImportController extends Controller
                         $field = Str::afterLast($attribute, '.');
                         return match (true) {
                             $module === 'receipts' && $field === 'service_type' => ['nullable', 'string', Rule::in(array_keys(Receipt::SERVICE_TYPES))],
-                            $module === 'expenses' && !in_array($field, ['chart_account_id', 'cash_bank_account_id'], true) => ['nullable', 'string', 'max:2000'],
+                            $module !== 'referrals' && !in_array($field, ['chart_account_id', 'cash_bank_account_id', 'guarantor_id'], true) => ['nullable', 'string', 'max:2000'],
                             default => ['nullable', 'integer'],
                         };
                     }),
@@ -155,7 +156,7 @@ class ExcelImportController extends Controller
                 $mapping = $request->input('mapping', []);
                 $overrides = $request->input('overrides') ?? [];
                 $skipped = $request->input('skip') ?? [];
-                if ($module === 'expenses') {
+                if ($paged) {
                     if ($request->filled('preview_from')) {
                         $visible = array_slice($batch['preview'] ?? [], ($request->integer('preview_from') - 1) * self::PREVIEW_PER_PAGE,
                             self::PREVIEW_PER_PAGE, true);
@@ -167,16 +168,16 @@ class ExcelImportController extends Controller
                     }
                     $overrides = array_replace_recursive($batch['overrides'] ?? [], $overrides);
                 }
-                $signature = $this->signature($mapping, $overrides, $module === 'expenses');
+                $signature = $this->signature($mapping, $overrides, $paged);
                 if ($action === 'confirm') {
                     // Only confirm the exact server-side preview reviewed by this user.
                     abort_unless(($batch['signature'] ?? null) === $signature, 422, 'Mapping berubah. Jalankan preview kembali.');
-                    $result = $this->tryImportWrite(function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults, $skipped, $draftKey) {
+                    $result = $this->tryImportWrite(function () use ($store, $token, $request, $service, $module, $rows, $mapping, $overrides, $defaults, $skipped, $draftKey, $sources) {
                         abort_unless($store->has('excel-import:'.$token), 419);
                         $result = ['success' => 0, 'failed' => 0, 'skipped' => 0];
                         try {
-                            DB::transaction(function () use (&$result, $service, $module, $rows, $mapping, $overrides, $request, $defaults, $skipped) {
-                                $checked = $service->preview($rows, $mapping, $module, $request, $overrides, $defaults);
+                            DB::transaction(function () use (&$result, $service, $module, $rows, $mapping, $overrides, $request, $defaults, $skipped, $sources) {
+                                $checked = $service->preview($rows, $mapping, $module, $request, $overrides, $defaults, $sources, skipped: $skipped);
                                 $skip = array_fill_keys($skipped, true);
                                 foreach ($checked as $i => $row) {
                                     if (isset($skip[$i]) || $row['status'] === 'Duplicate') {
@@ -234,14 +235,14 @@ class ExcelImportController extends Controller
         }
         if ($token && !$result) {
             $masters = $service->masters($module);
-            $signature ??= $this->signature($mapping, $overrides, $module === 'expenses');
-            $preview = in_array($action, ['page', 'resume', 'busy'], true) && ($batch['signature'] ?? null) === $signature && isset($batch['preview'])
+            $signature ??= $this->signature($mapping, $overrides, $paged);
+            $preview = in_array($action, ['page', 'resume', 'busy'], true) && ($batch['signature'] ?? null) === $signature && isset($batch['preview']) && ($module !== 'receipts' || ($batch['skipped'] ?? []) === $skipped)
                 ? $batch['preview']
-                : $service->preview($rows, $mapping, $module, $request, $overrides, $defaults, $sources, $masters);
+                : $service->preview($rows, $mapping, $module, $request, $overrides, $defaults, $sources, $masters, $skipped);
             $batch['signature'] = $signature;
             $visiblePreview = $preview;
             $expiry = now()->addMinutes(30);
-            if ($draftKey) {
+            if ($paged) {
                 $batch['preview'] = $preview;
                 $batch['mapping'] = $mapping;
                 $batch['overrides'] = $overrides;
@@ -250,6 +251,8 @@ class ExcelImportController extends Controller
                 $previewPage = max(1, min($lastPreviewPage, $request->integer('preview_page', $request->integer('preview_from', $previewPage))));
                 $batch['previewPage'] = $previewPage;
                 $visiblePreview = array_slice($preview, ($previewPage - 1) * self::PREVIEW_PER_PAGE, self::PREVIEW_PER_PAGE, true);
+            }
+            if ($draftKey) {
                 $expiry = now()->addHours(self::EXPENSE_DRAFT_HOURS);
             }
             if (!in_array($action, ['resume', 'busy'], true)) {

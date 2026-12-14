@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="{{ asset('css/asset-reports.css') }}?v=20261029">
 <title>Accounting RSUVE</title>
 <link rel="stylesheet" href="{{ asset('css/accounting.css') }}?v=20261025-perf-1">
-<link rel="stylesheet" href="{{ asset('css/form-controls.css') }}?v=20261025-1">
+<link rel="stylesheet" href="{{ asset('css/form-controls.css') }}?v=20261211">
 <link rel="stylesheet" href="{{ asset('css/searchable-select.css') }}?v=20261025-1">
 <style>
 /* RSUVE: tombol sidebar desktop + mobile; tidak mengubah menu atau role. */
@@ -173,9 +173,10 @@
 <script src="{{ asset('js/searchable-select.js') }}?v=20261113-perf-2"></script>
 @stack('scripts')
 <script src="{{ asset('js/form-controls.js') }}?v=20261113-perf-2"></script>
+<script src="{{ asset('js/submit-guard.js') }}?v=20261211" defer></script>
 <script src="{{ asset('js/usability.js') }}?v=20261124-coa" defer></script>
 <script src="{{ asset('js/table-sort.js') }}?v=20261124-db" defer></script>
-<script src="{{ asset('js/idle-session.js') }}?v=20261114-remember"
+<script src="{{ asset('js/idle-session.js') }}?v=20261211"
     data-keep-signed-in="{{ session('keep_signed_in', false) ? '1' : '0' }}"
     data-activity-url="{{ route('session.activity') }}" data-logout-url="{{ route('logout') }}"
     data-login-url="{{ route('login', ['expired' => 1]) }}"

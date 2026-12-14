@@ -173,7 +173,7 @@ class SmartExcelImportTest extends ExpenseAccessTest
             $this->assertCount(2, $preview->viewData('preview'));
             $this->assertSame(['September 2026 · 4', 'Oktober 2026 · 4'], $preview->viewData('sources'));
             $preview->assertSee('name="overrides[0][service_type]"', false)
-                ->assertDontSee('name="overrides[1][service_type]"', false);
+                ->assertSee('name="overrides[1][service_type]"', false);
             $payload = ['token' => $preview->viewData('token'), 'mapping' => $preview->viewData('mapping')];
             $choices = ['overrides_json' => json_encode([0 => ['service_type' => 'RAWAT_INAP']])];
             $this->post($url, $payload + $choices + ['action' => 'confirm'])->assertStatus(422);
@@ -408,7 +408,7 @@ class SmartExcelImportTest extends ExpenseAccessTest
         $this->upload($rows)->assertOk()->assertSee('Duplicate');
     }
 
-    public function test_import_also_matches_amount_for_expense_duplicates(): void
+    public function test_import_matches_transaction_amount_for_duplicates(): void
     {
         $this->accounting();
         foreach (['4001' => 'REVENUE', '4002' => 'REVENUE', '5002' => 'EXPENSE'] as $code => $type) {
@@ -443,18 +443,20 @@ class SmartExcelImportTest extends ExpenseAccessTest
                 $rows[] = ['2026-10-25', $first, 'Transaksi lama a/n Pasien B', 100, 'CASH', 'KAS'];
             }
             $preview = $this->upload($rows, $module)->assertOk();
-            $expected = ['Valid', 'Valid', 'Duplicate', 'Valid', 'Valid', 'Valid', 'Valid', 'Duplicate'];
-            $reason = 'Tanggal, COA, dan keterangan sama.';
+            $expected = array_fill(0, 8, 'Valid');
+            $reason = 'Tanggal, COA, keterangan, dan nominal sama.';
             if ($module === 'expenses') {
+                $expected[2] = $expected[7] = 'Duplicate';
                 $expected = [...$expected, 'Valid', 'Valid', 'Valid', 'Duplicate'];
-                $reason = 'Tanggal, COA, keterangan, dan nominal sama.';
                 $this->assertContains('Cocok dengan baris Excel 3 dalam file ini.', $preview->viewData('preview')[3]['messages']);
                 $this->assertContains('Cocok dengan baris Excel 12 dalam file ini.', $preview->viewData('preview')[12]['messages']);
                 $this->assertContains('Cocok dengan transaksi yang sudah tersimpan.', $preview->viewData('preview')[8]['messages']);
             }
             $this->assertSame($expected, array_values(array_column($preview->viewData('preview'), 'status')));
-            $this->assertContains($reason, $preview->viewData('preview')[3]['messages']);
-            $this->assertContains($reason, $preview->viewData('preview')[8]['messages']);
+            if ($module === 'expenses') {
+                $this->assertContains($reason, $preview->viewData('preview')[3]['messages']);
+                $this->assertContains($reason, $preview->viewData('preview')[8]['messages']);
+            }
 
             $intervening = $this->upload([$header, $rows[7]], $module)->assertOk();
             $this->post($url, ['action' => 'confirm', 'token' => $intervening->viewData('token'),
@@ -462,12 +464,81 @@ class SmartExcelImportTest extends ExpenseAccessTest
             ])->assertOk()->assertViewHas('result', ['success' => 1, 'failed' => 0, 'skipped' => 0]);
             $this->post($url, ['action' => 'confirm', 'token' => $preview->viewData('token'),
                 'mapping' => $preview->viewData('mapping'),
-            ])->assertOk()->assertViewHas('result', ['success' => $module === 'expenses' ? 8 : 5, 'failed' => 0, 'skipped' => $module === 'expenses' ? 4 : 3]);
-            $this->assertDatabaseCount($module, $module === 'expenses' ? 10 : 7);
+            ])->assertOk()->assertViewHas('result', ['success' => $module === 'expenses' ? 8 : 7, 'failed' => 0, 'skipped' => $module === 'expenses' ? 4 : 1]);
+            $this->assertDatabaseCount($module, $module === 'expenses' ? 10 : 9);
             if ($module === 'expenses') {
                 $this->assertDatabaseHas('expenses', ['description' => 'Transaksi lama', 'amount' => 100.01]);
             }
         }
+    }
+
+    public function test_receipt_import_matches_all_five_fields_in_database_and_workbook(): void
+    {
+        $this->accounting();
+        foreach (['4001', '4002'] as $code) {
+            ChartAccount::create(['code' => $code, 'name' => 'Akun '.$code, 'type' => 'REVENUE', 'normal_balance' => 'CREDIT']);
+        }
+        $url = route('accounting.excel-import', ['module' => 'receipts']);
+        $header = ['Tanggal', 'COA', 'Keterangan', 'Dokter', 'Nominal', 'Nomor Transaksi'];
+        $original = ['2026-10-25', '4001', 'Pemeriksaan', 'Dokter A', 100, 'TEST-001'];
+        $seed = $this->upload([$header, $original], 'receipts')->assertOk();
+        $this->post($url, ['action' => 'confirm', 'token' => $seed->viewData('token'),
+            'mapping' => $seed->viewData('mapping'),
+        ])->assertOk()->assertViewHas('result', ['success' => 1, 'failed' => 0, 'skipped' => 0]);
+
+        $rows = [
+            $header,
+            [...array_slice($original, 0, 4), '100,00', 'TEST-002'],
+            ['2026-10-26', '4001', 'Pemeriksaan', 'Dokter A', 100],
+            ['2026-10-25', '4002', 'Pemeriksaan', 'Dokter A', 100],
+            ['2026-10-25', '4001', 'Konsultasi', 'Dokter A', 100],
+            ['2026-10-25', '4001', 'Pemeriksaan', 'Dokter B', 100],
+            ['2026-10-25', '4001', 'Pemeriksaan', 'Dokter A', '100,01'],
+            ['2026-10-25', '4001', 'Pemeriksaan', 'Dokter B', '100,00'],
+            ['2026-10-25', '4001', 'Pemeriksaan', null, 100],
+            ['2026-10-25', '4001', 'Pemeriksaan', '', 100],
+            ['2026-10-25', '4001', 'Pemeriksaan lain', 'Dokter A', 100, 'TEST-001'],
+            ['2026-10-25', '4001', 'Kunjungan tambahan', 'Dokter A', 100, 'TEST-003'],
+            ['2026-10-25', '4001', 'Kunjungan tambahan', 'Dokter A', 100, 'TEST-004'],
+        ];
+        $preview = $this->upload($rows, 'receipts')->assertOk();
+        $this->assertSame(['Duplicate', 'Warning', 'Warning', 'Warning', 'Warning', 'Warning', 'Duplicate',
+            'Warning', 'Duplicate', 'Error', 'Warning', 'Duplicate'], array_values(array_column($preview->viewData('preview'), 'status')));
+        $this->post($url, ['action' => 'confirm', 'token' => $preview->viewData('token'),
+            'mapping' => $preview->viewData('mapping'), 'skip' => [11],
+        ])->assertOk()->assertViewHas('result', ['success' => 7, 'failed' => 1, 'skipped' => 4]);
+        $this->assertDatabaseCount('receipts', 8);
+        $this->assertDatabaseHas('receipts', ['transaction_no' => 'TEST-004']);
+        $this->assertDatabaseMissing('receipts', ['transaction_no' => 'TEST-003']);
+    }
+
+    public function test_receipt_editor_preserves_corrections_and_skips_across_preview_pages(): void
+    {
+        $this->accounting();
+        ChartAccount::create(['code' => '4001', 'name' => 'Pendapatan', 'type' => 'REVENUE', 'normal_balance' => 'CREDIT']);
+        $rows = [['Tanggal', 'COA', 'Keterangan', 'Dokter', 'Nominal']];
+        for ($i = 1; $i <= 21; $i++) {
+            $rows[] = ['2026-10-25', '4001', 'Pasien '.$i, 'Dokter A', 100];
+        }
+        $upload = $this->upload($rows, 'receipts')->assertOk()->assertSee('Edit Pemasukan');
+        $this->assertCount(20, $upload->viewData('visiblePreview'));
+        $upload->assertDontSee('name="overrides[21][notes]"', false);
+        $url = route('accounting.excel-import', ['module' => 'receipts']);
+        $payload = ['token' => $upload->viewData('token'), 'mapping' => $upload->viewData('mapping')];
+        $page = $this->post($url.'?preview_page=2', $payload + [
+            'action' => 'page', 'preview_from' => 1, 'skip_json' => '[2]',
+            'overrides_json' => json_encode([1 => ['notes' => 'Koreksi', 'amount' => '200.25', 'doctor_name' => '']]),
+        ])->assertOk()->assertSee('name="overrides[21][notes]"', false);
+        $this->assertCount(1, $page->viewData('visiblePreview'));
+        $this->assertNull($page->viewData('preview')[1]['data']['doctor_name']);
+
+        $this->post($url, $payload + ['action' => 'confirm', 'preview_from' => 2,
+            'overrides_json' => json_encode([21 => ['doctor_name' => 'Dokter B']]),
+        ])->assertStatus(422);
+        $this->post($url, $payload + ['action' => 'confirm', 'preview_from' => 2])
+            ->assertOk()->assertViewHas('result', ['success' => 20, 'failed' => 0, 'skipped' => 1]);
+        $this->assertDatabaseHas('receipts', ['notes' => 'Koreksi', 'amount' => 200.25, 'doctor_name' => null]);
+        $this->assertDatabaseMissing('receipts', ['notes' => 'Pasien 2']);
     }
 
     public function test_smart_excel_large_file_and_empty_rows(): void

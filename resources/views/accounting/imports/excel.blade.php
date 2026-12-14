@@ -28,7 +28,7 @@
     </form>
     @if($module !== 'referrals')
         <p>Format bulanan membaca tanggal di atas tiap grup. Isi nama tab untuk impor satu worksheet. Jika melebihi 5.000 transaksi, impor per worksheet. Baris total dan saldo awal pemasukan dilewati.</p>
-        <p>Baris dilewati sebagai duplikat jika {{ $module === 'expenses' ? 'tanggal, COA, keterangan, dan nominal' : 'tanggal, COA, dan keterangan' }} semuanya sama.</p>
+        <p>Baris dilewati sebagai duplikat jika {{ $module === 'expenses' ? 'tanggal, COA, keterangan, dan nominal' : 'tanggal, COA, keterangan, nama dokter, dan nominal' }} semuanya sama.</p>
     @endif
     <p>Ukuran maksimal 10 MB. Format tabel memakai worksheet pertama atau yang dipilih. Gunakan ID, kode, atau nama master dan isi nominal sebagai angka.
         @if($module === 'expenses') Draf tersedia selama 24 jam sejak terakhir disimpan. @else Sesi impor berlaku 30 menit. @endif
@@ -40,35 +40,27 @@
 @endif
 @foreach($masters as $field => $records)
     <template id="import-master-{{ $field }}">
-        <option value="">{{ $module === 'expenses' ? ($field === 'cash_bank_account_id' ? 'Gunakan Kas/Bank bawaan' : 'Pilih COA') : 'Dari Excel' }}</option>
+        <option value="">{{ $module === 'expenses' ? ($field === 'cash_bank_account_id' ? 'Gunakan Kas/Bank bawaan' : 'Pilih COA') : ($module === 'receipts' ? 'Pilih '.explode('|', $fields[$field])[0] : 'Dari Excel') }}</option>
         @foreach($records as $record)
             <option value="{{ $record->id }}">{{ $record->code }} — {{ $record->name }} (#{{ $record->id }})</option>
         @endforeach
     </template>
 @endforeach
-@if($module === 'receipts')
-    <template id="import-master-service_type">
-        <option value="">Pilih jenis pelayanan</option>
-        @foreach(\App\Models\Receipt::SERVICE_TYPES as $value => $label)
-            <option value="{{ $value }}">{{ $label }}</option>
-        @endforeach
-    </template>
-@endif
 @php
+    $transactionEditor = $module !== 'referrals';
+    $editLabel = $module === 'receipts' ? 'Edit Pemasukan' : 'Edit Pengeluaran';
     $skippedRows = array_fill_keys($skipped, true);
-    $masterById = $module === 'expenses' ? array_map(fn ($records) => $records->keyBy('id'), $masters) : [];
+    $masterById = $transactionEditor ? array_map(fn ($records) => $records->keyBy('id'), $masters) : [];
 @endphp
 <form method="POST">@csrf<input type="hidden" name="token" value="{{ $token }}">
-@if($module === 'expenses')<input type="hidden" name="preview_from" value="{{ $previewPage }}">@endif
+@if($transactionEditor)<input type="hidden" name="preview_from" value="{{ $previewPage }}">@endif
 <div class="card"><h3>Mapping Kolom</h3><div class="form-grid">@foreach($headers as $column=>$header)<div class="field"><label>Kolom {{ $column + 1 }}: {{ $header ?: '(tanpa header)' }}</label><select name="mapping[{{ $column }}]" onchange="document.getElementById('confirm-import').disabled=true"><option value="">Lewati kolom</option>@foreach($fields as $field=>$label)<option value="{{ $field }}" @selected(($mapping[$column] ?? '') === $field)>{{ explode('|',$label)[0] }} ({{ $field }})</option>@endforeach</select></div>@endforeach</div><button class="btn" name="action" value="preview">Perbarui Preview & Validasi</button></div>
 <div class="card" id="import-preview">
     <h3>Preview — {{ count($preview) }} baris</h3>
     <p>Warning perlu diperiksa. Error dan Duplicate tidak disimpan. Setelah koreksi, perbarui preview sebelum konfirmasi.</p>
-    @if($module === 'receipts')
-        <p>Pilih Jenis Pelayanan per baris jika nilainya kosong atau perlu dikoreksi.</p>
-    @elseif($module === 'expenses')
-        <p>Buka Edit Pengeluaran untuk koreksi per baris. Klik Simpan Draf &amp; Validasi atau pindah halaman untuk menyimpan koreksi ke server. Konfirmasi berlaku untuk seluruh halaman.</p>
-        <div class="actions"><button class="btn" name="action" value="preview" formaction="{{ request()->url() }}#import-preview">Simpan Draf &amp; Validasi</button></div>
+    @if($transactionEditor)
+        <p>Buka {{ $editLabel }} untuk koreksi per baris. Pindah halaman untuk menyimpan koreksi dan pilihan Lewati. Konfirmasi berlaku untuk seluruh halaman.</p>
+        <div class="actions"><button class="btn" name="action" value="preview" formaction="{{ request()->url() }}#import-preview">{{ $module === 'expenses' ? 'Simpan Draf & Validasi' : 'Simpan Koreksi & Validasi' }}</button></div>
     @endif
     <div class="table-wrap">
         <table data-sort-preview>
@@ -82,22 +74,10 @@
                         <td>@foreach($row['data'] as $field => $value)<div>{{ $field }}: {{ $value }}</div>@endforeach</td>
                         <td><strong>{{ $row['status'] }}</strong>@foreach($row['messages'] as $message)<div>{{ $message }}</div>@endforeach</td>
                         <td>
-                            @if($module === 'expenses')
+                            @if($transactionEditor)
                                 <button type="button" class="btn" data-expense-edit="{{ $i }}" data-expense-source="{{ $sources[$i] ?? ($i + 1) }}"
-                                    aria-haspopup="dialog" aria-controls="expense-import-editor">Edit Pengeluaran</button>
+                                    aria-haspopup="dialog" aria-controls="expense-import-editor">{{ $editLabel }}</button>
                             @else
-                            @if($row['canChooseServiceType'])
-                                <div class="field">
-                                    <label for="import-service-{{ $i }}">Jenis Pelayanan</label>
-                                    <select id="import-service-{{ $i }}" class="ss-native" data-import-master="service_type"
-                                        name="overrides[{{ $i }}][service_type]" onchange="document.getElementById('confirm-import').disabled=true">
-                                        <option value="">Pilih jenis pelayanan</option>
-                                        @if($selected = ($overrides[$i]['service_type'] ?? null))
-                                            <option value="{{ $selected }}" selected>{{ \App\Models\Receipt::SERVICE_TYPES[$selected] }}</option>
-                                        @endif
-                                    </select>
-                                </div>
-                            @endif
                             @foreach($masters as $field => $records)
                                 <div class="field">
                                     <label>{{ explode('|', $fields[$field])[0] }}</label>
@@ -130,11 +110,11 @@
     @endif
     <button id="confirm-import" class="btn primary" name="action" value="confirm">Konfirmasi Import Data Valid & Warning</button>
 </div>
-@if($module === 'expenses')
+@if($transactionEditor)
     <style>
         #expense-import-editor {
             box-sizing: border-box;
-            width: min(860px, calc(100% - 2rem));
+            width: min(960px, calc(100% - 2rem));
             max-width: none;
             max-height: calc(100% - 2rem);
             max-height: calc(100dvh - 2rem);
@@ -166,19 +146,19 @@
     </style>
     <dialog id="expense-import-editor" aria-labelledby="expense-import-editor-title" aria-describedby="expense-import-editor-source">
         <header class="import-expense-editor-header">
-            <h2 id="expense-import-editor-title">Edit Pengeluaran</h2>
+            <h2 id="expense-import-editor-title">{{ $editLabel }}</h2>
             <p id="expense-import-editor-source"></p>
         </header>
         <div class="import-expense-editor-body" data-expense-editor-body></div>
         <footer class="import-expense-editor-footer">
             <button class="btn" type="button" data-expense-editor-done>Selesai Edit</button>
-            <button class="btn primary" name="action" value="preview" formaction="{{ request()->url() }}#import-preview">Simpan Draf &amp; Validasi</button>
+            <button class="btn primary" name="action" value="preview" formaction="{{ request()->url() }}#import-preview">{{ $module === 'expenses' ? 'Simpan Draf & Validasi' : 'Simpan Koreksi & Validasi' }}</button>
         </footer>
     </dialog>
     <div data-expense-editor-storage hidden></div>
     @foreach($visiblePreview as $i => $row)
         <template id="expense-edit-template-{{ $i }}">
-            @include('accounting.imports.expense-row-fields')
+            @include('accounting.imports.transaction-row-fields')
         </template>
     @endforeach
 @endif
@@ -205,6 +185,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 ?? document.getElementById('expense-edit-template-' + row).content.firstElementChild.cloneNode(true);
             if (body.firstElementChild && body.firstElementChild !== panel) storage.append(body.firstElementChild);
             body.append(panel);
+            panel.querySelectorAll('[data-import-master]').forEach(loadMasterOptions);
             source.textContent = 'Baris Excel ' + button.dataset.expenseSource;
             expenseEditor.showModal();
             body.scrollTop = 0;
@@ -216,8 +197,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!validEditor()) event.preventDefault();
         });
     }
-    function loadMasterOptions(event) {
-        const select = event.target;
+    function loadMasterOptions(select) {
         const field = select.dataset.importMaster;
         if (!field) return;
         const value = select.value;
@@ -225,19 +205,28 @@ document.addEventListener('DOMContentLoaded', function () {
         select.value = value;
         delete select.dataset.importMaster;
     }
-    token.form.addEventListener('focusin', loadMasterOptions);
-    token.form.addEventListener('pointerdown', loadMasterOptions);
+    token.form.addEventListener('focusin', event => loadMasterOptions(event.target));
+    token.form.addEventListener('pointerdown', event => loadMasterOptions(event.target));
     token.form.addEventListener('input', function (event) {
         if (event.target.hasAttribute('data-import-original')) document.getElementById('confirm-import').disabled = true;
     });
-    let confirming = false;
+    const confirmButton = document.getElementById('confirm-import');
+    const confirmLabel = confirmButton.textContent;
+    const disabledInputs = [];
+    const payloadInputs = [];
+    function disableForSubmission(input) {
+        if (input.disabled) return;
+        input.disabled = true;
+        disabledInputs.push(input);
+    }
+    window.addEventListener('pageshow', function (event) {
+        if (!event.persisted) return;
+        disabledInputs.splice(0).forEach(input => { input.disabled = false; });
+        payloadInputs.splice(0).forEach(input => input.remove());
+        confirmButton.textContent = confirmLabel;
+    });
     token.form.addEventListener('submit', function (event) {
-        if (confirming) {
-            event.preventDefault();
-            return;
-        }
-        confirming = event.submitter?.value === 'confirm';
-        if (confirming) event.submitter.textContent = 'Memproses impor…';
+        if (event.submitter === confirmButton) confirmButton.textContent = 'Memproses impor…';
         const overrides = {}, skip = [];
         this.querySelectorAll('[name^="overrides["]:not([type="hidden"]), [data-money-field^="overrides["]').forEach(function (input) {
             const name = input.dataset.moneyField || input.name;
@@ -248,16 +237,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 overrides[parts[1]] = overrides[parts[1]] || {};
                 overrides[parts[1]][parts[2]] = value;
             }
-            input.disabled = true;
+            disableForSubmission(input);
         });
         this.querySelectorAll('input[name="skip[]"]').forEach(function (input) {
             if (input.checked) skip.push(input.value);
-            input.disabled = true;
+            disableForSubmission(input);
         });
         for (const [name, value] of Object.entries({overrides_json: overrides, skip_json: skip})) {
             const input = document.createElement('input');
             input.type = 'hidden'; input.name = name; input.value = JSON.stringify(value);
             this.appendChild(input);
+            payloadInputs.push(input);
         }
     });
 });

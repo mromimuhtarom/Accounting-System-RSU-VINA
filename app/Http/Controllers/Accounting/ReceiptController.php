@@ -173,17 +173,18 @@ class ReceiptController extends Controller
 
     public function validatedData(
         Request $request,
-        bool $includeStatus = false
+        bool $includeStatus = false,
+        bool $mastersResolved = false
     ): array {
         $rules = [
             'transaction_date' => ['required', 'date'],
-            'chart_account_id' => ['required', Rule::exists('chart_accounts', 'id')->where('type', 'REVENUE')->where('is_active', 1)],
+            'chart_account_id' => ['required', $mastersResolved ? 'integer' : Rule::exists('chart_accounts', 'id')->where('type', 'REVENUE')->where('is_active', 1)],
             'notes' => ['required', 'string', 'max:1000'],
             'doctor_name' => ['nullable', 'string', 'max:150'],
             'hd' => ['nullable', 'string', 'max:100'],
             'rs' => ['nullable', 'string', 'max:100'],
             'amount' => ['required', 'numeric', 'gt:0'],
-            'guarantor_id' => ['nullable', 'integer', 'exists:guarantors,id'],
+            'guarantor_id' => ['nullable', 'integer', ...($mastersResolved ? [] : ['exists:guarantors,id'])],
             'service_type' => ['nullable', 'in:RAWAT_JALAN,RAWAT_INAP,MCU,LAINNYA'],
         ];
 

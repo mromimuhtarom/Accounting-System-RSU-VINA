@@ -6,3 +6,4 @@
 .password-toggle svg{width:24px;height:24px;pointer-events:none}
 .money-input{text-align:right;font-variant-numeric:tabular-nums;min-width:0}
 .money-input[aria-invalid=true]{border-color:#a32020}
+[data-submit-pending]:disabled{cursor:wait;opacity:.65}

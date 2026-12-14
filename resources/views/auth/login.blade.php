@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#071f2d">
 <title>Accounting RSUVE</title>
 <link rel="stylesheet" href="{{ asset('css/accounting.css') }}?v=20261025-perf-1">
-<link rel="stylesheet" href="{{ asset('css/form-controls.css') }}?v=20261025-1">
+<link rel="stylesheet" href="{{ asset('css/form-controls.css') }}?v=20261211">
 <link rel="stylesheet" href="{{ asset('css/usability.css') }}?v=20261029-2">
 </head>
 <body>
@@ -34,5 +34,6 @@
 </div>
 <script src="{{ asset('js/accounting-ui.js') }}?v=20261025-perf-1"></script>
 <script src="{{ asset('js/form-controls.js') }}?v=20261113-perf-2"></script>
+<script src="{{ asset('js/submit-guard.js') }}?v=20261211" defer></script>
 </body>
 </html>

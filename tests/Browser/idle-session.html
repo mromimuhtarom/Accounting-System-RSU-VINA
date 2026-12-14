@@ -35,10 +35,15 @@ script.onload = async () => {
             assert(document.querySelector('meta[name="csrf-token"]').content === 'renewed-token-1', 'Meta CSRF token renewed');
             clock += 3 * 3600000;
             let submissions = 0;
-            document.querySelector('form').addEventListener('submit', event => { event.preventDefault(); submissions++; });
-            document.querySelector('form').requestSubmit();
+            const form = document.querySelector('form');
+            const button = form.querySelector('button');
+            form.addEventListener('submit', event => { event.preventDefault(); submissions++; });
+            form.requestSubmit(button);
+            assert(button.disabled, 'Submit is disabled while renewing');
+            form.requestSubmit();
             await tick();
             assert(submissions === 1, 'Sleeping tab restores session before exactly one submission');
+            assert(!button.disabled, 'Submit is restored after renewal completes');
             assert(document.querySelector('[name="_token"]').value === 'renewed-token-2', 'Sleeping tab submits renewed CSRF');
             assert(calls.every(call => call.url !== '/logout'), 'Persistent login never auto-logs-out for inactivity');
         } else {
