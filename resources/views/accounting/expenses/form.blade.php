@@ -113,6 +113,9 @@
     </fieldset>
     <div class="expense-footer">
         <p>Periksa kembali tanggal, jumlah, dan sumber dana sebelum menyimpan.</p>
+        @if($expense)
+            <a class="btn" href="{{ \App\Support\ListNavigation::url($routePrefix.'.index') }}">Batal</a>
+        @endif
         <button class="btn primary expense-submit" type="submit">Simpan Pengeluaran</button>
     </div>
 </form>

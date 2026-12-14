@@ -7,5 +7,5 @@
 <div class="field"><label>No Telepon</label><input name="phone" value="{{ old('phone',$patient?->phone) }}"></div>
 <div class="field" style="grid-column:1/-1"><label>Alamat</label><textarea name="address">{{ old('address',$patient?->address) }}</textarea></div>
 </div>
-<div style="margin-top:18px;display:flex;gap:8px"><button class="btn primary">Simpan Pasien</button><a class="btn" href="{{ route('cashier.patients.index') }}">Batal</a></div>
+<div style="margin-top:18px;display:flex;gap:8px"><button class="btn primary">Simpan Pasien</button><a class="btn" href="{{ \App\Support\ListNavigation::url('cashier.patients.index') }}">Batal</a></div>
 </form>

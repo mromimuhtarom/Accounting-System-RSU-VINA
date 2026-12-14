@@ -9,19 +9,30 @@ class InsuranceClaimController extends Controller {
  private function role(Request $r): string{return strtoupper((string)($r->user()->accountingRole()??''));}
  private function editor(Request $r): bool{return in_array($this->role($r),['ASURANSI','ACCOUNTING','ADMIN_ACCOUNTING','KEPALA_KEUANGAN'],true);}
  private function supervisor(Request $r): bool{return in_array($this->role($r),['ACCOUNTING','ADMIN_ACCOUNTING','KEPALA_KEUANGAN'],true);}
- public function index(Request $r){
-   $q=Claim::with('guarantor')->orderByDesc('year')->orderByDesc('month')->orderBy('guarantor_id');
-   if($r->filled('year'))$q->where('year',$r->integer('year'));
-   if($r->filled('month'))$q->where('month',$r->integer('month'));
-   if($r->filled('guarantor_id'))$q->where('guarantor_id',$r->integer('guarantor_id'));
-   $claims=\App\Support\TableSort::apply($q, 'claims')->paginate(30)->withQueryString();
-   $totalQuery=Claim::query();
-   if($r->filled('year'))$totalQuery->where('year',$r->integer('year'));
-   if($r->filled('month'))$totalQuery->where('month',$r->integer('month'));
-   if($r->filled('guarantor_id'))$totalQuery->where('guarantor_id',$r->integer('guarantor_id'));
-   $totals=['claimed'=>(clone $totalQuery)->sum('claimed_amount'),'approved'=>(clone $totalQuery)->sum('approved_amount'),'paid'=>(clone $totalQuery)->sum('paid_amount')];
-   $byGuarantor=(clone $totalQuery)->select('guarantor_id')->selectRaw('SUM(claimed_amount) claimed, SUM(COALESCE(approved_amount,0)) approved, SUM(paid_amount) paid')->groupBy('guarantor_id')->with('guarantor')->get();
-   return view('insurance.index',['claims'=>$claims,'totals'=>$totals,'byGuarantor'=>$byGuarantor,'guarantors'=>$this->guarantors(),'canEdit'=>$this->editor($r),'canFinish'=>$this->supervisor($r)]);
+ public function index(Request $r)
+ {
+   $query = Claim::query();
+   foreach (['year', 'month', 'guarantor_id'] as $filter) {
+       if ($r->filled($filter)) {
+           $query->where($filter, $r->integer($filter));
+       }
+   }
+
+   $list = (clone $query)->with('guarantor')->orderByDesc('year')->orderByDesc('month')->orderBy('guarantor_id');
+   $claims = \App\Support\TableSort::apply($list, 'claims')->paginate(30)->withQueryString();
+   $totals = (clone $query)->toBase()->selectRaw('
+       COALESCE(SUM(claimed_amount), 0) AS claimed,
+       COALESCE(SUM(approved_amount), 0) AS approved,
+       COALESCE(SUM(paid_amount), 0) AS paid
+   ')->first();
+   $byGuarantor = $query->select('guarantor_id')
+       ->selectRaw('SUM(claimed_amount) claimed, SUM(COALESCE(approved_amount,0)) approved, SUM(paid_amount) paid')
+       ->groupBy('guarantor_id')->with('guarantor')->get();
+
+   return view('insurance.index', [
+       'claims' => $claims, 'totals' => (array) $totals, 'byGuarantor' => $byGuarantor,
+       'guarantors' => $this->guarantors(), 'canEdit' => $this->editor($r), 'canFinish' => $this->supervisor($r),
+   ]);
  }
  public function create(Request $r){return $this->form($r,new Claim());}
  public function form(Request $r,Claim $claim){abort_unless($this->editor($r),403);return view('insurance.form',['claim'=>$claim,'guarantors'=>$this->guarantors()]);}
@@ -41,7 +52,7 @@ class InsuranceClaimController extends Controller {
    return $data;
  }
  public function store(Request $r){abort_unless($this->editor($r),403);$data=$this->validateClaim($r);$data['created_by']=$r->user()->id;$data['updated_by']=$r->user()->id;Claim::create($data);return redirect()->route('insurance.index')->with('success','Klaim bulanan berhasil disimpan. Nominal klaim tidak otomatis menjadi penerimaan kas.');}
- public function update(Request $r,Claim $claim){abort_unless($this->editor($r),403);$data=$this->validateClaim($r,$claim);$data['updated_by']=$r->user()->id;$claim->update($data);return redirect()->route('insurance.index')->with('success','Klaim diperbarui.');}
+ public function update(Request $r,Claim $claim){abort_unless($this->editor($r),403);$data=$this->validateClaim($r,$claim);$data['updated_by']=$r->user()->id;$claim->update($data);return \App\Support\ListNavigation::redirect('insurance.index')->with('success','Klaim diperbarui.');}
  public function finish(Request $r,Claim $claim){abort_unless($this->supervisor($r),403);$r->validate(['settled_at'=>'required|date']);abort_if($claim->approved_amount===null,422,'Isi nilai persetujuan terlebih dahulu.');abort_if((float)$claim->paid_amount < (float)$claim->approved_amount,422,'Belum lunas: nominal dibayar kurang dari nominal disetujui.');$claim->update(['status'=>'DICLAIM','settled_at'=>$r->settled_at,'updated_by'=>$r->user()->id]);return back()->with('success','Klaim ditandai selesai. Pencairan tidak otomatis ditambahkan ke Penerimaan.');}
- public function destroy(Request $r,Claim $claim){abort_unless($this->supervisor($r),403);abort_if((float)$claim->paid_amount>0,422,'Data sudah memiliki pencairan. Koreksi nominal, jangan hapus histori pembayaran.');$claim->delete();return back()->with('success','Data klaim belum cair dihapus.');}
+ public function destroy(Request $r,Claim $claim){abort_unless($this->supervisor($r),403);abort_if((float)$claim->paid_amount>0,422,'Data sudah memiliki pencairan. Koreksi nominal, jangan hapus histori pembayaran.');$claim->delete();return \App\Support\ListNavigation::redirect('insurance.index')->with('success','Data klaim belum cair dihapus.');}
 }

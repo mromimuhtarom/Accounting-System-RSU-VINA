@@ -49,7 +49,7 @@
 @if($canManageMaster)
 <div class="card">
     <h3>{{ $form ? 'Edit Data' : 'Tambah Data' }}</h3>
-    <form method="POST" action="{{ $form ? route('accounting.master.update', [$type, $form->id]) : route('accounting.master.store', $type) }}">
+    <form method="POST" action="{{ $form ? \App\Support\ListNavigation::action('accounting.master.update', [$type, $form->id]) : route('accounting.master.store', $type) }}">
         @csrf
         @if($form) @method('PUT') @endif
         <div class="form-grid">
@@ -108,7 +108,7 @@
         </div>
         <div class="actions">
             <button class="btn primary">{{ $form ? 'Simpan Perubahan' : 'Tambah' }}</button>
-            @if($form)<a class="btn" href="{{ route('accounting.master.index', [$type] + $coaFilters) }}">Batal</a>@endif
+            @if($form)<a class="btn" href="{{ route('accounting.master.index', [$type] + request()->except('edit', '_list')) }}">Batal</a>@endif
         </div>
     </form>
 </div>
@@ -187,11 +187,11 @@
                         <td>{{ $x->is_active ? 'Active' : 'Inactive' }}</td>
                         @if($canManageMaster)
                             <td><div class="actions">
-                                <a class="btn" href="{{ route('accounting.master.index', [$type, 'edit' => $x->id] + $coaFilters) }}">Edit</a>
+                                <a class="btn" href="{{ route('accounting.master.index', [$type, 'edit' => $x->id] + request()->except('edit', '_list')) }}">Edit</a>
                                 @if($type === 'accounts' && in_array((int)$x->id, $lockedCoaIds ?? [], true))
                                     <button type="button" class="btn" disabled title="COA masih digunakan dan tidak boleh dihapus">Tidak Bisa Dihapus</button>
                                 @else
-                                    <form method="POST" action="{{ route('accounting.master.destroy',[$type,$x->id]) }}" onsubmit="return confirm('Hapus data {{ addslashes($x->name) }}? Data hanya dapat dihapus jika belum digunakan oleh data lain.')">@csrf @method('DELETE')<button class="btn danger" type="submit">Delete</button></form>
+                                    <form method="POST" action="{{ \App\Support\ListNavigation::action('accounting.master.destroy',[$type,$x->id]) }}" onsubmit="return confirm('Hapus data {{ addslashes($x->name) }}? Data hanya dapat dihapus jika belum digunakan oleh data lain.')">@csrf @method('DELETE')<button class="btn danger" type="submit">Delete</button></form>
                                 @endif
                             </div></td>
                         @endif

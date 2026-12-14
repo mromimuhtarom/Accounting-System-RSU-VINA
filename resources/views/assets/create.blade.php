@@ -3,13 +3,13 @@
 <div class="card"><p><strong>Form ini untuk barang / inventaris.</strong> Penerimaan uang dicatat di Penerimaan. Kas/bank, utang dan modal menggunakan saldo awal akun atau jurnal Accounting, bukan form barang ini.</p></div>
 @php($asset = $asset ?? null)
 @php($editing = $asset !== null)
-<div class="card actions"><h2 style="flex:1">{{ $editing ? 'Edit Aktiva · AST-'.$asset->id : 'Input Aktiva' }}</h2><a class="btn" href="{{ route('assets.index') }}">Kembali ke Inventaris</a></div>
+<div class="card actions"><h2 style="flex:1">{{ $editing ? 'Edit Aktiva · AST-'.$asset->id : 'Input Aktiva' }}</h2><a class="btn" href="{{ \App\Support\ListNavigation::url('assets.index') }}">Kembali ke Inventaris</a></div>
 @if($editing) @include('assets._data-origin') @else
 <div class="card"><h3>Input master inventaris</h3><p>Input satu kali untuk setiap unit atau catatan inventaris. Tidak perlu dibuat ulang setiap bulan. Setelah disimpan, buka detail aktiva untuk melengkapi kapitalisasi dan memeriksa transaksi bulanan. Harga sementara belum masuk grafik kapitalisasi atau penyusutan.</p></div>
 @endif
 <div class="card"><p>{{ $editing ? 'Perbarui identitas dan informasi master inventaris. Untuk memeriksa nilai per bulan, gunakan tombol Periksa data per bulan pada panel asal data di atas.' : 'Catat inventaris baru beserta lokasi dan penanggung jawabnya.' }} Harga pada form ini merupakan informasi awal. Kapitalisasi dan penyusutan diproses terpisah oleh Accounting setelah diverifikasi.</p><p><strong>Cara mengisi:</strong> isi bagian 1 sampai 4, periksa kembali, lalu pilih {{ $editing ? 'Simpan Perubahan' : 'Simpan Aktiva' }}. Kolom bertanda * wajib diisi.</p>
 @if($editing)<p>Perubahan lokasi dan penanggung jawab masuk ke riwayat mutasi. Jenis, jumlah, harga sementara, dan tahun terkunci jika proses kapitalisasi sudah dibuat.</p>@endif
-<form id="asset-entry-form" method="POST" action="{{ $editing ? route('assets.update',$asset) : route('assets.store') }}">@csrf
+<form id="asset-entry-form" method="POST" action="{{ $editing ? \App\Support\ListNavigation::action('assets.update',$asset) : route('assets.store') }}">@csrf
 @if($editing) @method('PUT')<input type="hidden" name="lock_version" value="{{ old('lock_version',$asset->lock_version) }}">@else<input type="hidden" name="entry_token" value="{{ old('entry_token',$entryToken) }}">@endif
 <div class="form-grid">
 <h3 class="form-section-title">1. Identitas aktiva</h3>
@@ -34,6 +34,6 @@
 </div>
 @if($editing)<div class="field"><label for="edit_reason">Alasan perubahan *</label><textarea id="edit_reason" name="edit_reason" minlength="5" maxlength="2000" required>{{ old('edit_reason', $asset?->edit_reason) }}</textarea></div>@endif
 <details @if($errors->has('duplicate_reason')) open @endif><summary>Jika terdapat inventaris dengan nama/kode dan lokasi mirip</summary><p>Periksa inventaris yang sudah ada. Nomor seri sama atau identitas persis tidak dapat dicatat ulang.</p><label><input type="checkbox" name="allow_similar" value="1" @checked(old('allow_similar', $asset?->allow_similar))> Saya telah memeriksa dan ini merupakan unit berbeda</label><div class="field"><label for="duplicate_reason">Alasan dan bukti pembeda</label><textarea id="duplicate_reason" name="duplicate_reason" minlength="10" maxlength="2000">{{ old('duplicate_reason', $asset?->duplicate_reason) }}</textarea></div></details>
-<div class="actions" style="margin-top:20px"><button class="btn primary">{{ $editing ? 'Simpan Perubahan' : 'Simpan Aktiva' }}</button><a class="btn" href="{{ route('assets.index') }}">Batal</a></div>
+<div class="actions" style="margin-top:20px"><button class="btn primary">{{ $editing ? 'Simpan Perubahan' : 'Simpan Aktiva' }}</button><a class="btn" href="{{ \App\Support\ListNavigation::url('assets.index') }}">Batal</a></div>
 </form></div>
 @endsection

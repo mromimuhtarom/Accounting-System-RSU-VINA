@@ -44,7 +44,7 @@ class ReferralRecipientController extends Controller
         }
         $recipient = $service->save($data + ['is_active'=>true], $recipient);
         if ($request->expectsJson()) return response()->json($recipient->only(['id','code','name','is_active']), 201);
-        return redirect()->route('accounting.referral-recipients.show', $recipient)->with('success', 'Penerima referral berhasil disimpan.');
+        return \App\Support\ListNavigation::redirect('accounting.referral-recipients.show', $recipient)->with('success', 'Penerima referral berhasil disimpan.');
     }
 
     public function show(Request $request, ReferralRecipient $recipient, ReferralSummary $summary)
@@ -70,7 +70,7 @@ class ReferralRecipientController extends Controller
             $recipient->delete();
             return 'Penerima yang belum digunakan berhasil dihapus.';
         });
-        return redirect()->route('accounting.referral-recipients.index')->with('success', $message);
+        return \App\Support\ListNavigation::redirect('accounting.referral-recipients.index')->with('success', $message);
     }
 
     public function import(Request $request, SmartExcelImport $excel, ReferralRecipientService $service)

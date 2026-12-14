@@ -2,13 +2,13 @@
 @section('content')
 <div class="page-head">
     <div><h1 class="page-title">{{ $isInsurance ? 'Edit Penerimaan Asuransi' : 'Edit Penerimaan' }}</h1><p class="page-sub">Format Penerimaan seperti Accounting. Informasi pasien cukup ditulis dalam Keterangan.</p></div>
-    <a class="btn" href="{{ route($routePrefix . '.index') }}">Lihat Semua Penerimaan</a>
+    <a class="btn" href="{{ \App\Support\ListNavigation::url($routePrefix . '.index') }}">Lihat Semua Penerimaan</a>
 </div>
 <div class="card">
     @if(!($isInsurance ?? false))
-        <div class="actions"><a class="btn" href="{{ route(($routePrefix ?? 'accounting.receipts').'.edit', ['receipt' => $receipt, 'doctor' => 1]) }}">Edit Nama Dokter Saja</a></div>
+        <div class="actions"><a class="btn" href="{{ \App\Support\ListNavigation::action(($routePrefix ?? 'accounting.receipts').'.edit', ['receipt' => $receipt, 'doctor' => 1]) }}">Edit Nama Dokter Saja</a></div>
     @endif
-<form method="POST" action="{{ route($routePrefix . '.update',$receipt) }}">@csrf
+<form method="POST" action="{{ \App\Support\ListNavigation::action($routePrefix . '.update',$receipt) }}">@csrf
 @method('PUT')
 <div class="form-grid">
 <div class="field"><label>Nomor Transaksi</label><input disabled value="{{ $receipt->transaction_no }}"></div>
@@ -23,6 +23,6 @@
  <div class="field"><label>RS (opsional)</label><input name="rs" value="{{ old('rs',$receipt->rs) }}"></div>
  <div class="field"><label>Jumlah Penerimaan *</label><input type="number" min="0.01" step="0.01" name="amount" value="{{ old('amount',$receipt->amount) }}" required></div>
 </div>
-<div style="margin-top:18px;display:flex;gap:10px"><button type="submit" class="btn primary">Simpan Penerimaan</button><a class="btn" href="{{ route($routePrefix . '.index') }}">Batal</a></div>
+<div style="margin-top:18px;display:flex;gap:10px"><button type="submit" class="btn primary">Simpan Penerimaan</button><a class="btn" href="{{ \App\Support\ListNavigation::url($routePrefix . '.index') }}">Batal</a></div>
 </form></div>
 @endsection

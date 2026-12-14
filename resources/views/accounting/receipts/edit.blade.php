@@ -2,13 +2,13 @@
 @section('content')
 <div class="page-head">
     <div><h1 class="page-title">Edit Penerimaan</h1><p class="page-sub">Periksa data penerimaan sebelum menyimpan perubahan.</p></div>
-    <a class="btn" href="{{ route('accounting.receipts.index') }}">Lihat Semua Penerimaan</a>
+    <a class="btn" href="{{ \App\Support\ListNavigation::url('accounting.receipts.index') }}">Lihat Semua Penerimaan</a>
 </div>
 <div class="card">
     @if(!($isInsurance ?? false))
-        <div class="actions"><a class="btn" href="{{ route(($routePrefix ?? 'accounting.receipts').'.edit', ['receipt' => $receipt, 'doctor' => 1]) }}">Edit Nama Dokter Saja</a></div>
+        <div class="actions"><a class="btn" href="{{ \App\Support\ListNavigation::action(($routePrefix ?? 'accounting.receipts').'.edit', ['receipt' => $receipt, 'doctor' => 1]) }}">Edit Nama Dokter Saja</a></div>
     @endif
-    <form method="POST" action="{{ route('accounting.receipts.update', $receipt) }}">
+    <form method="POST" action="{{ \App\Support\ListNavigation::action('accounting.receipts.update', $receipt) }}">
         @csrf
         @method('PUT')
         <div class="form-grid">
@@ -31,7 +31,7 @@
             <div class="field"><label for="receipt-rs">RS (opsional)</label><input id="receipt-rs" name="rs" value="{{ old('rs', $receipt->rs) }}"></div>
             <div class="field"><label for="receipt-status">Status</label><select id="receipt-status" name="status" required><option value="ACTIVE" @selected(old('status', $receipt->status) === 'ACTIVE')>Aktif</option><option value="CANCELLED" @selected(old('status', $receipt->status) === 'CANCELLED')>Dibatalkan</option></select></div>
         </div>
-        <div class="actions" style="margin-top:18px"><button class="btn primary" type="submit">Simpan Penerimaan</button><a class="btn" href="{{ route('accounting.receipts.index') }}">Batal</a></div>
+        <div class="actions" style="margin-top:18px"><button class="btn primary" type="submit">Simpan Penerimaan</button><a class="btn" href="{{ \App\Support\ListNavigation::url('accounting.receipts.index') }}">Batal</a></div>
     </form>
 </div>
 @endsection

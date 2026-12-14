@@ -82,9 +82,9 @@
                     <td class="money">Rp {{ number_format($r->amount, 0, ',', '.') }}</td>
                     <td>
                         <div class="actions">
-                            <a class="btn" href="{{ route('accounting.receipts.edit', $r) }}">{{ $r->financialFieldsLocked() ? 'Edit Nama Dokter' : 'Edit' }}</a>
+                            <a class="btn" href="{{ \App\Support\ListNavigation::action('accounting.receipts.edit', $r) }}">{{ $r->financialFieldsLocked() ? 'Edit Nama Dokter' : 'Edit' }}</a>
                             @if(!$r->referral_expense_exists && !$r->bpjs_claim_payments_exists)
-                                <form method="POST" action="{{ route('accounting.receipts.destroy', $r) }}"
+                                <form method="POST" action="{{ \App\Support\ListNavigation::action('accounting.receipts.destroy', $r) }}"
                                     data-confirm-delete="{{ $r->journal_exists ? 'Hapus pemasukan ini beserta jurnalnya?' : 'Hapus pemasukan ini?' }}"
                                     onsubmit="return confirm(this.dataset.confirmDelete)">
                                     @csrf

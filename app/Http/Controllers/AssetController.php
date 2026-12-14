@@ -94,7 +94,7 @@ class AssetController extends Controller
     {
         $service->update($asset, $request->validated(), $request->user()->id);
 
-        return redirect()->route('assets.show', $asset)->with('success', 'Perubahan aktiva tersimpan dan dicatat di audit trail.');
+        return \App\Support\ListNavigation::redirect('assets.show', $asset)->with('success', 'Perubahan aktiva tersimpan dan dicatat di audit trail.');
     }
 
     public function destroy(Request $request, Asset $asset, AssetEntry $service)
@@ -103,7 +103,7 @@ class AssetController extends Controller
         $d = $request->validate(['delete_reason' => 'required|string|min:5|max:2000', 'lock_version' => 'required|integer|min:0']);
         $service->delete($asset, $d['delete_reason'], (int) $d['lock_version'], $request->user()->id);
 
-        return redirect()->route('assets.index')->with('success', 'Aktiva dihapus dari daftar. Riwayat dan audit tetap tersimpan.');
+        return \App\Support\ListNavigation::redirect('assets.index')->with('success', 'Aktiva dihapus dari daftar. Riwayat dan audit tetap tersimpan.');
     }
 
     public function show(Request $request, Asset $asset, AssetAccounting $accounting)

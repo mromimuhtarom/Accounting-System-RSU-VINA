@@ -15,7 +15,7 @@ class ReceiptTransactionService
             $current = Receipt::query()->lockForUpdate()->findOrFail($receipt->getKey());
 
             // Allow a doctor correction even if required fields on a legacy receipt are incomplete.
-            if (array_keys($request->except('_token', '_method')) === ['doctor_name']) {
+            if (array_keys($request->except('_token', '_method', '_list')) === ['doctor_name']) {
                 $current->update($request->validate(['doctor_name' => ['present', 'nullable', 'string', 'max:150']]));
 
                 return;

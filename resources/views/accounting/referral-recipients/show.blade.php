@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-<div class="card"><div class="actions"><h2 style="flex:1">{{ $recipient->name }}</h2><a class="btn" href="{{ route('accounting.referral-recipients.edit',$recipient) }}">Edit Penerima</a><a class="btn" href="{{ route('accounting.referral-recipients.index') }}">Kembali</a></div>
+<div class="card"><div class="actions"><h2 style="flex:1">{{ $recipient->name }}</h2><a class="btn" href="{{ \App\Support\ListNavigation::action('accounting.referral-recipients.edit',$recipient) }}">Edit Penerima</a><a class="btn" href="{{ \App\Support\ListNavigation::url('accounting.referral-recipients.index') }}">Kembali</a></div>
 <p>{{ $recipient->code }} · {{ $recipient->is_active ? 'Aktif' : 'Nonaktif' }}</p><p>Kontak: {{ $recipient->phone ?: '-' }}</p><p>{{ $recipient->notes }}</p></div>
 <div class="card"><form method="GET" class="form-grid"><div class="field"><label>Bulan</label><select name="month"><option value="0">Semua bulan</option>@for($m=1;$m<=12;$m++)<option value="{{ $m }}" @selected($month===$m)>{{ $m }}</option>@endfor</select></div><div class="field"><label>Tahun</label><input type="number" name="year" min="2000" max="2100" value="{{ $year }}"></div><div class="actions"><button class="btn">Tampilkan</button></div></form></div>
 <div class="stats-grid">

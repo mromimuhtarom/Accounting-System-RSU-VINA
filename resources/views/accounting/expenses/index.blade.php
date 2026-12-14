@@ -74,7 +74,7 @@
                                     @if($e->journal_exists || $isCashier)
                                         <span class="muted">Dikelola melalui modul Referal</span>
                                     @else
-                                        <a class="btn" href="{{ route('accounting.referrals.edit', $e) }}">Edit</a>
+                                        <a class="btn" href="{{ \App\Support\ListNavigation::action('accounting.referrals.edit', $e) }}">Edit</a>
                                         <form method="POST" action="{{ route('accounting.referrals.journal', $e) }}">
                                             @csrf
                                             <button class="btn" type="submit">Buat Jurnal</button>
@@ -82,8 +82,8 @@
                                     @endif
                                 @else
                                     @if(auth()->user()->canManageTransaction($e->created_by))
-                                    <a class="btn" href="{{ route($routePrefix . '.edit', $e) }}">Edit</a>
-                                    <form method="POST" action="{{ route($routePrefix . '.destroy', $e) }}" onsubmit="return confirm('Hapus pengeluaran ini? Jurnal terkait juga akan dihapus. Tindakan ini tidak dapat dibatalkan.')">
+                                    <a class="btn" href="{{ \App\Support\ListNavigation::action($routePrefix . '.edit', $e) }}">Edit</a>
+                                    <form method="POST" action="{{ \App\Support\ListNavigation::action($routePrefix . '.destroy', $e) }}" onsubmit="return confirm('Hapus pengeluaran ini? Jurnal terkait juga akan dihapus. Tindakan ini tidak dapat dibatalkan.')">
                                         @csrf
                                         @method('DELETE')
                                         <button class="btn danger" type="submit">Hapus</button>

@@ -71,7 +71,7 @@ class ReceiptController extends Controller
         $this->ensureOwnedByCashier($request, $receipt);
         if ($this->isInsurance()) {
             if ($receipt->financialFieldsLocked()) {
-                return redirect()->route($this->routePrefix().'.index')->with('error', 'Penerimaan terkait jurnal atau pelunasan BPJS.');
+                return \App\Support\ListNavigation::redirect($this->routePrefix().'.index')->with('error', 'Penerimaan terkait jurnal atau pelunasan BPJS.');
             }
         } elseif ($request->boolean('doctor') || $receipt->financialFieldsLocked()) {
             return view('transactions.receipt-doctor-edit', [
@@ -93,15 +93,14 @@ class ReceiptController extends Controller
         $this->ensureOwnedByCashier($request, $receipt);
         if ($this->isInsurance()) {
             if ($receipt->financialFieldsLocked()) {
-                return redirect()->route($this->routePrefix().'.index')->with('error', 'Penerimaan terkait jurnal atau pelunasan BPJS.');
+                return \App\Support\ListNavigation::redirect($this->routePrefix().'.index')->with('error', 'Penerimaan terkait jurnal atau pelunasan BPJS.');
             }
             $receipt->update($this->validatedData($request));
         } else {
             app(ReceiptTransactionService::class)->update($receipt, $request, $this->validatedData(...));
         }
 
-        return redirect()
-            ->route($this->routePrefix() . '.index')
+        return \App\Support\ListNavigation::redirect($this->routePrefix() . '.index')
             ->with('success', 'Pemasukan berhasil diperbarui.');
     }
 
@@ -111,11 +110,10 @@ class ReceiptController extends Controller
 
         $error = app(ReceiptTransactionService::class)->delete($receipt);
         if ($error !== null) {
-            return redirect()->route($this->routePrefix().'.index')->with('error', $error);
+            return \App\Support\ListNavigation::redirect($this->routePrefix().'.index')->with('error', $error);
         }
 
-        return redirect()
-            ->route($this->routePrefix().'.index')
+        return \App\Support\ListNavigation::redirect($this->routePrefix().'.index')
             ->with('success', 'Pemasukan berhasil dihapus.');
     }
 

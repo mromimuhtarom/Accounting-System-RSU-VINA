@@ -140,8 +140,7 @@ class MasterController extends Controller
         $item = $class::findOrFail($id);
         $item->update($this->validateData($request, $type, $id));
 
-        return redirect()
-            ->route('accounting.master.index', $type)
+        return \App\Support\ListNavigation::redirect('accounting.master.index', $type)
             ->with(
                 'success',
                 'Master data diperbarui. Data terkait otomatis menggunakan data master terbaru.'
@@ -163,7 +162,7 @@ class MasterController extends Controller
             : $this->dependencies($type, $item);
 
         if ($dependencies !== []) {
-            return back()->with(
+            return \App\Support\ListNavigation::redirect('accounting.master.index', $type)->with(
                 'error',
                 'Data tidak dapat dihapus karena masih terhubung dengan: '
                 . implode(', ', $dependencies)
@@ -174,14 +173,13 @@ class MasterController extends Controller
         try {
             $item->delete();
         } catch (QueryException) {
-            return back()->with(
+            return \App\Support\ListNavigation::redirect('accounting.master.index', $type)->with(
                 'error',
                 'Data tidak dapat dihapus karena masih digunakan oleh data lain. Gunakan status Inactive.'
             );
         }
 
-        return redirect()
-            ->route('accounting.master.index', $type)
+        return \App\Support\ListNavigation::redirect('accounting.master.index', $type)
             ->with('success', 'Master data berhasil dihapus.');
     }
 

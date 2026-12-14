@@ -85,7 +85,7 @@ class ExpenseController extends Controller
         $this->ensureAccessible($request, $pengeluaran);
 
         if ($pengeluaran->expense_type === 'REFERRAL') {
-            return redirect()->route('accounting.referrals.edit', $pengeluaran);
+            return redirect()->to(\App\Support\ListNavigation::action('accounting.referrals.edit', $pengeluaran));
         }
 
         return view('accounting.expenses.edit', array_merge(
@@ -119,8 +119,7 @@ class ExpenseController extends Controller
         }
         if ($path) app(\App\Services\TransactionEvidence::class)->retire($oldPath);
 
-        return redirect()
-            ->route($this->routePrefix($request) . '.index')
+        return \App\Support\ListNavigation::redirect($this->routePrefix($request) . '.index')
             ->with('success', 'Pengeluaran diperbarui.');
     }
 
@@ -136,8 +135,7 @@ class ExpenseController extends Controller
         app(ExpenseTransactionService::class)->delete($pengeluaran);
         app(\App\Services\TransactionEvidence::class)->retire($path);
 
-        return redirect()
-            ->route($this->routePrefix($request) . '.index')
+        return \App\Support\ListNavigation::redirect($this->routePrefix($request) . '.index')
             ->with('success', 'Pengeluaran berhasil dihapus.');
     }
 

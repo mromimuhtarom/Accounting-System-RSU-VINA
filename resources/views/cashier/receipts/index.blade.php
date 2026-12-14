@@ -107,9 +107,9 @@
                         @endphp
                         @if($ownsReceipt && (!$isInsurance || !$locked))
                             <div class="actions">
-                                <a class="btn" href="{{ route($routePrefix.'.edit', $r) }}">{{ $locked ? 'Edit Nama Dokter' : 'Edit' }}</a>
+                                <a class="btn" href="{{ \App\Support\ListNavigation::action($routePrefix.'.edit', $r) }}">{{ $locked ? 'Edit Nama Dokter' : 'Edit' }}</a>
                                 @if(!$locked && !$r->referral_expense_exists)
-                                    <form method="POST" action="{{ route($routePrefix.'.destroy', $r) }}" onsubmit="return confirm('Hapus pemasukan {{ $r->transaction_no }}?')">
+                                    <form method="POST" action="{{ \App\Support\ListNavigation::action($routePrefix.'.destroy', $r) }}" onsubmit="return confirm('Hapus pemasukan {{ $r->transaction_no }}?')">
                                         @csrf
                                         @method('DELETE')
                                         <button class="btn danger" type="submit">Hapus</button>

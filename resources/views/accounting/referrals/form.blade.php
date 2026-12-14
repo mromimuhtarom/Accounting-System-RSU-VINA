@@ -16,7 +16,7 @@
 
 
 </div>
-<div style="margin-top:18px;display:flex;gap:8px"><button class="btn primary">Simpan Referal</button><a class="btn" href="{{ route('accounting.referrals.index') }}">Batal</a></div>
+<div style="margin-top:18px;display:flex;gap:8px"><button class="btn primary">Simpan Referal</button><a class="btn" href="{{ \App\Support\ListNavigation::url('accounting.referrals.index') }}">Batal</a></div>
 </form>
 
 <dialog id="recipient-dialog" class="card" style="max-width:580px;width:90%;border:1px solid #d6e5df" aria-labelledby="recipient-dialog-title">

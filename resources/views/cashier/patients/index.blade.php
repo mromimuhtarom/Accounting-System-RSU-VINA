@@ -15,7 +15,7 @@
 @forelse($patients as $p)
 <tr>
 <td><strong>{{ $p->medical_record_no }}</strong></td><td>{{ $p->name }}</td><td>{{ $p->gender==='MALE'?'Laki-laki':($p->gender==='FEMALE'?'Perempuan':'-') }}</td><td>{{ $p->birth_date?->format('d-m-Y') ?? '-' }}</td><td>{{ $p->phone ?? '-' }}</td>
-<td><div class="actions"><a class="btn" href="{{ route('cashier.patients.edit',$p) }}">Edit</a><form method="POST" action="{{ route('cashier.patients.destroy',$p) }}" onsubmit="return confirm('Hapus pasien {{ $p->name }} dari daftar aktif? Riwayat transaksi tetap disimpan.')">@csrf @method('DELETE')<button class="btn danger">Delete</button></form></div></td>
+<td><div class="actions"><a class="btn" href="{{ \App\Support\ListNavigation::action('cashier.patients.edit',$p) }}">Edit</a><form method="POST" action="{{ \App\Support\ListNavigation::action('cashier.patients.destroy',$p) }}" onsubmit="return confirm('Hapus pasien {{ $p->name }} dari daftar aktif? Riwayat transaksi tetap disimpan.')">@csrf @method('DELETE')<button class="btn danger">Delete</button></form></div></td>
 </tr>
 @empty<tr><td colspan="6" class="muted">Belum ada data pasien.</td></tr>@endforelse
 </tbody></table></div><div class="pagination">{{ $patients->links() }}</div>

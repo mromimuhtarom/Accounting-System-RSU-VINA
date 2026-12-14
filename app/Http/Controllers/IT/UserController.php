@@ -64,7 +64,7 @@ class UserController extends Controller
         $user->update($payload);
         $this->syncRoles($user, $data['role_ids']);
 
-        return redirect()->route('it.users.index')->with('success', 'Akun berhasil diperbarui.');
+        return \App\Support\ListNavigation::redirect('it.users.index')->with('success', 'Akun berhasil diperbarui.');
     }
 
     private function validated(Request $request, ?int $id = null, bool $passwordRequired = true): array

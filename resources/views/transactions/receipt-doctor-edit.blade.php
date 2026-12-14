@@ -9,7 +9,7 @@
 </div>
 
 <div class="card">
-    <form method="POST" action="{{ route($routePrefix.'.update', $receipt) }}">
+    <form method="POST" action="{{ \App\Support\ListNavigation::action($routePrefix.'.update', $receipt) }}">
         @csrf
         @method('PUT')
         <div class="form-grid">
@@ -20,7 +20,7 @@
         </div>
         <div class="actions">
             <button type="submit" class="btn primary">Simpan Nama Dokter</button>
-            <a class="btn" href="{{ route($routePrefix.'.index') }}">Kembali ke Penerimaan</a>
+            <a class="btn" href="{{ \App\Support\ListNavigation::url($routePrefix.'.index') }}">Kembali ke Penerimaan</a>
         </div>
     </form>
 </div>

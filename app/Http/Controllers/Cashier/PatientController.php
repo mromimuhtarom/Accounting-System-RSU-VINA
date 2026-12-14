@@ -58,13 +58,13 @@ class PatientController extends Controller
             ]));
         });
 
-        return redirect()->route('cashier.patients.index')->with('success', 'Data pasien berhasil diperbarui. Penerimaan dan pengeluaran terkait otomatis menggunakan data pasien terbaru.');
+        return \App\Support\ListNavigation::redirect('cashier.patients.index')->with('success', 'Data pasien berhasil diperbarui. Penerimaan dan pengeluaran terkait otomatis menggunakan data pasien terbaru.');
     }
 
     public function destroy(Patient $patient)
     {
         $patient->delete();
-        return redirect()->route('cashier.patients.index')->with('success', 'Data pasien dihapus dari daftar aktif. Riwayat transaksi tetap tersimpan.');
+        return \App\Support\ListNavigation::redirect('cashier.patients.index')->with('success', 'Data pasien dihapus dari daftar aktif. Riwayat transaksi tetap tersimpan.');
     }
 
     private function validated(Request $request, ?int $id = null): array

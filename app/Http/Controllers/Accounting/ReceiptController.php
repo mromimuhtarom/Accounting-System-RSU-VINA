@@ -83,8 +83,7 @@ class ReceiptController extends Controller
         $this->requireAccountingReceiptEditor();
         app(ReceiptTransactionService::class)->update($receipt, $request, fn (Request $request) => $this->validatedData($request, true));
 
-        return redirect()
-            ->route('accounting.receipts.index')
+        return \App\Support\ListNavigation::redirect('accounting.receipts.index')
             ->with('success', 'Pemasukan diperbarui.');
     }
 
@@ -93,11 +92,10 @@ class ReceiptController extends Controller
         $this->requireAccountingReceiptEditor();
         $error = app(ReceiptTransactionService::class)->delete($receipt, allowJournalDeletion: true);
         if ($error !== null) {
-            return redirect()->route('accounting.receipts.index')->with('error', $error);
+            return \App\Support\ListNavigation::redirect('accounting.receipts.index')->with('error', $error);
         }
 
-        return redirect()
-            ->route('accounting.receipts.index')
+        return \App\Support\ListNavigation::redirect('accounting.receipts.index')
             ->with('success', 'Pemasukan berhasil dihapus.');
     }
 

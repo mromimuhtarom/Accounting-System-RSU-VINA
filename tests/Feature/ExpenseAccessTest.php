@@ -386,6 +386,66 @@ class ExpenseAccessTest extends TestCase
         $this->assertEquals(123456.50, $journal->lines()->sum('credit'));
     }
 
+    public function test_receipt_edit_and_delete_return_to_filtered_sorted_page(): void
+    {
+        $receipt = $this->receipt($this->cashier->id);
+        $receipt->update(['transaction_date' => '2026-08-01', 'amount' => 90000]);
+        for ($i = 1; $i <= 10; $i++) {
+            Receipt::create(['transaction_no' => 'AUG-'.$i, 'transaction_date' => '2026-08-01',
+                'cashier_id' => $this->cashier->id, 'amount' => $i * 1000, 'status' => 'ACTIVE']);
+        }
+
+        $filters = ['date_from' => '2026-08-01', 'date_to' => '2026-08-31',
+            'sort_table' => 'receipts', 'sort' => 'amount', 'direction' => 'asc', 'page' => '2'];
+        $list = route('cashier.receipts.index', $filters);
+        $params = ['receipt' => $receipt, '_list' => ['route' => 'cashier.receipts.index', 'query' => $filters]];
+        $edit = route('cashier.receipts.edit', $params);
+        $doctorEdit = route('cashier.receipts.edit', ['receipt' => $receipt, 'doctor' => 1, '_list' => $params['_list']]);
+        $update = route('cashier.receipts.update', $params);
+        $delete = route('cashier.receipts.destroy', $params);
+
+        $this->get($list)->assertOk()->assertSee($edit)->assertSee('action="'.e($delete).'"', false);
+        $this->get($edit)->assertOk()->assertSee($list)->assertSee($doctorEdit)->assertSee($update);
+        $this->get($doctorEdit)->assertOk()->assertSee($list)->assertSee($update);
+        $this->from($doctorEdit)->put($update, ['doctor_name' => str_repeat('A', 151)])
+            ->assertRedirect($doctorEdit)->assertSessionHasErrors('doctor_name');
+        $this->put($update, ['doctor_name' => 'dr. Uji'])->assertRedirect($list);
+        $this->assertSame('dr. Uji', $receipt->fresh()->doctor_name);
+        $this->delete($delete)->assertRedirect($list);
+        $this->assertDatabaseMissing('receipts', ['id' => $receipt->id]);
+    }
+
+    public function test_insurance_claim_list_aggregates_filtered_totals_once_and_preserves_list_state(): void
+    {
+        (require database_path('migrations/2026_10_24_120000_create_insurance_monthly_claims.php'))->up();
+        $role = DB::table('roles')->insertGetId(['application_id' => DB::table('applications')->value('id'),
+            'code' => 'ACCOUNTING', 'name' => 'Accounting']);
+        $this->owner->roles()->attach($role);
+        $this->actingAs($this->owner);
+        $guarantor = DB::table('guarantors')->insertGetId(['code' => 'BPJS-TEST', 'name' => 'BPJS Uji', 'category' => 'BPJS']);
+        $data = ['year' => 2026, 'month' => 8, 'guarantor_id' => $guarantor, 'service_type' => 'RAWAT_JALAN',
+            'claimed_amount' => 1000, 'approved_amount' => 700, 'paid_amount' => 0, 'status' => 'DIAJUKAN'];
+        $claim = \App\Models\InsuranceMonthlyClaim::create($data + ['created_by' => $this->owner->id, 'updated_by' => $this->owner->id]);
+        \App\Models\InsuranceMonthlyClaim::create(['month' => 9] + $data + ['created_by' => $this->owner->id, 'updated_by' => $this->owner->id]);
+        $filters = ['year' => '2026', 'month' => '8', 'sort_table' => 'claims', 'sort' => 'claimed', 'direction' => 'desc'];
+        $list = route('insurance.index', $filters);
+        $context = ['claim' => $claim, '_list' => ['route' => 'insurance.index', 'query' => $filters]];
+
+        DB::enableQueryLog();
+        try {
+            $this->get($list)->assertOk()->assertSee(route('insurance.edit', $context))
+                ->assertViewHas('totals', fn ($totals) => (float) $totals['claimed'] === 1000.0 && (float) $totals['approved'] === 700.0);
+            $totalsReads = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'COALESCE(SUM(claimed_amount), 0)'));
+            $this->assertCount(1, $totalsReads);
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->get(route('insurance.edit', $context))->assertOk()->assertSee($list)->assertSee(route('insurance.update', $context));
+        $this->put(route('insurance.update', $context), ['claimed_amount' => 1100] + $data)->assertRedirect($list);
+        $this->delete(route('insurance.destroy', $context))->assertRedirect($list);
+    }
+
     public function test_cashier_can_manage_own_unposted_receipt(): void
     {
         $receipt = $this->receipt($this->cashier->id);

@@ -116,8 +116,7 @@ class ReferralExpenseController extends Controller
         }
         if ($path) app(\App\Services\TransactionEvidence::class)->retire($oldPath);
 
-        return redirect()
-            ->route('accounting.referrals.index')
+        return \App\Support\ListNavigation::redirect('accounting.referrals.index')
             ->with('success', 'Pengeluaran referal berhasil diperbarui.');
     }
 
@@ -195,7 +194,7 @@ class ReferralExpenseController extends Controller
         $path = $referral->attachment_path;
         app(\App\Services\ExpenseTransactionService::class)->delete($referral);
         app(\App\Services\TransactionEvidence::class)->retire($path);
-        return redirect()->route('accounting.referrals.index')->with('success', 'Pengeluaran referal berhasil dihapus.');
+        return \App\Support\ListNavigation::redirect('accounting.referrals.index')->with('success', 'Pengeluaran referal berhasil dihapus.');
     }
 
     private function storeEvidence(Request $request): ?string
