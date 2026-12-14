@@ -81,31 +81,29 @@
                     <td>{{ $r->cashier?->name }}</td>
                     <td class="money">Rp {{ number_format($r->amount, 0, ',', '.') }}</td>
                     <td>
-                        @if(!$r->financialFieldsLocked())
-                            <div class="actions">
-                                <a class="btn" href="{{ route('accounting.receipts.edit', $r) }}">Edit</a>
+                        <div class="actions">
+                            <a class="btn" href="{{ route('accounting.receipts.edit', $r) }}">{{ $r->financialFieldsLocked() ? 'Edit Nama Dokter' : 'Edit' }}</a>
+                            @if(!$r->referral_expense_exists && !$r->bpjs_claim_payments_exists)
+                                <form method="POST" action="{{ route('accounting.receipts.destroy', $r) }}"
+                                    data-confirm-delete="{{ $r->journal_exists ? 'Hapus pemasukan ini beserta jurnalnya?' : 'Hapus pemasukan ini?' }}"
+                                    onsubmit="return confirm(this.dataset.confirmDelete)">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button class="btn danger" type="submit">Hapus</button>
+                                </form>
+                            @endif
 
-                                @if(!$r->referral_expense_exists)
-                                    <form method="POST" action="{{ route('accounting.receipts.destroy', $r) }}" onsubmit="return confirm('Hapus pemasukan {{ $r->transaction_no }}?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button class="btn danger" type="submit">Hapus</button>
-                                    </form>
-                                @endif
-
-                                @if($r->service_unit_id && ($r->cash_bank_account_id || $r->guarantor_id))
-                                    <form method="POST" action="{{ route('accounting.receipts.journal', $r) }}">
-                                        @csrf
-                                        <button class="btn" type="submit">Buat Jurnal</button>
-                                    </form>
-                                @else
-                                    <span class="muted">Jurnal manual</span>
-                                @endif
-                            </div>
-                        @else
-                            <a class="btn" href="{{ route('accounting.receipts.edit', $r) }}">Edit Nama Dokter</a>
-                            <span class="badge">{{ $r->journal_exists ? 'Sudah dijurnal' : 'Terkait pelunasan BPJS' }}</span>
-                        @endif
+                            @if($r->financialFieldsLocked())
+                                <span class="badge">{{ $r->journal_exists ? 'Sudah dijurnal' : 'Terkait pelunasan BPJS' }}</span>
+                            @elseif($r->service_unit_id && ($r->cash_bank_account_id || $r->guarantor_id))
+                                <form method="POST" action="{{ route('accounting.receipts.journal', $r) }}">
+                                    @csrf
+                                    <button class="btn" type="submit">Buat Jurnal</button>
+                                </form>
+                            @else
+                                <span class="muted">Jurnal manual</span>
+                            @endif
+                        </div>
                     </td>
                 </tr>
             @empty

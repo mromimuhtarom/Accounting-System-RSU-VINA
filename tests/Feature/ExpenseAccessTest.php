@@ -277,42 +277,29 @@ class ExpenseAccessTest extends TestCase
         ]);
     }
 
-    public function test_cashier_can_edit_other_users_receipts_but_not_delete_them_or_manage_their_expenses(): void
+    public function test_cashier_cannot_edit_or_delete_other_users_receipts_or_expenses(): void
     {
         $expense = $this->expense();
-        $this->get(route('cashier.expenses.edit', $expense))->assertForbidden();
-        $this->put(route('cashier.expenses.update', $expense), ['amount' => 1])->assertForbidden();
-        $this->delete(route('cashier.expenses.destroy', $expense))->assertForbidden();
-
         $receipt = $this->receipt($this->owner->id);
-        $revenue = ChartAccount::create(['code' => '4001', 'name' => 'Pendapatan', 'type' => 'REVENUE', 'normal_balance' => 'CREDIT']);
-        $this->get(route('cashier.receipts.index'))->assertOk()
-            ->assertSee(route('cashier.receipts.edit', $receipt))
-            ->assertDontSee('action="'.route('cashier.receipts.destroy', $receipt).'"', false);
-        $this->get(route('cashier.receipts.edit', $receipt))->assertOk();
-        $this->get(route('cashier.receipts.edit', ['receipt' => $receipt, 'doctor' => 1]))
-            ->assertOk()->assertViewIs('transactions.receipt-doctor-edit');
-        $this->put(route('cashier.receipts.update', $receipt), ['doctor_name' => 'dr. Lama'])
-            ->assertSessionHasNoErrors()->assertRedirect(route('cashier.receipts.index'));
-        $this->assertSame('dr. Lama', $receipt->fresh()->doctor_name);
-        $this->assertNull($receipt->fresh()->chart_account_id);
+        foreach (['cashier.expenses' => $expense, 'cashier.receipts' => $receipt] as $prefix => $record) {
+            $this->get(route($prefix.'.edit', $record))->assertForbidden();
+            $this->put(route($prefix.'.update', $record), ['amount' => 1, 'cashier_id' => $this->cashier->id])->assertForbidden();
+            $this->delete(route($prefix.'.destroy', $record))->assertForbidden();
+            $this->assertNotNull($record->fresh());
+        }
 
-        $this->put(route('cashier.receipts.update', $receipt), [
-            'transaction_date' => '2026-10-25', 'chart_account_id' => $revenue->id,
-            'notes' => 'Koreksi transaksi lama', 'amount' => 125000, 'doctor_name' => 'dr. Baru',
-            'cashier_id' => $this->cashier->id,
-        ])->assertSessionHasNoErrors()->assertRedirect(route('cashier.receipts.index'));
-        $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'amount' => 125000, 'doctor_name' => 'dr. Baru',
-            'cashier_id' => $this->owner->id]);
-        $this->assertDatabaseHas('activity_logs', ['subject_type' => Receipt::class, 'subject_id' => (string) $receipt->id,
-            'actor_id' => $this->cashier->id, 'action' => 'updated']);
-        $this->delete(route('cashier.receipts.destroy', $receipt))->assertForbidden();
+        $this->get(route('cashier.receipts.edit', ['receipt' => $receipt, 'doctor' => 1]))->assertForbidden();
+        $this->put(route('cashier.receipts.update', $receipt), ['doctor_name' => 'dr. Tolak'])->assertForbidden();
+        $this->get(route('cashier.receipts.index'))->assertOk()->assertSee($receipt->transaction_no)
+            ->assertDontSee(route('cashier.receipts.edit', $receipt))
+            ->assertDontSee('action="'.route('cashier.receipts.destroy', $receipt).'"', false);
+        $this->assertNull($receipt->fresh()->doctor_name);
     }
 
     public function test_locked_receipts_allow_doctor_corrections_for_cashier_and_accounting(): void
     {
-        $posted = $this->receipt($this->owner->id);
-        $linked = $this->receipt($this->owner->id);
+        $posted = $this->receipt($this->cashier->id);
+        $linked = $this->receipt($this->cashier->id);
         $journal = $posted->journal()->create(['journal_no' => 'LOCK-DOCTOR', 'journal_date' => '2026-10-25',
             'description' => 'Jurnal penerimaan', 'status' => 'POSTED', 'created_by' => $this->owner->id]);
         DB::table('bpjs_claim_payments')->insert(['receipt_id' => $linked->id]);
@@ -340,6 +327,49 @@ class ExpenseAccessTest extends TestCase
         }
         $this->assertSame('POSTED', $journal->fresh()->status);
         $this->assertDatabaseHas('bpjs_claim_payments', ['receipt_id' => $linked->id]);
+        $this->actingAs($this->cashier)->delete(route('cashier.receipts.destroy', $posted))
+            ->assertRedirect(route('cashier.receipts.index'))->assertSessionHas('error');
+        $this->assertNotNull($posted->fresh());
+
+        $this->actingAs($this->owner)->delete(route('accounting.receipts.destroy', $linked))
+            ->assertRedirect(route('accounting.receipts.index'))->assertSessionHas('error');
+        $this->assertNotNull($linked->fresh());
+    }
+
+    public function test_accounting_can_delete_another_users_posted_receipt_and_its_journal_atomically(): void
+    {
+        $posted = $this->receipt($this->cashier->id);
+        $journal = $posted->journal()->create(['journal_no' => 'DELETE-RECEIPT', 'journal_date' => '2026-10-25',
+            'description' => 'Jurnal penerimaan', 'status' => 'POSTED', 'created_by' => $this->owner->id]);
+        $journal->lines()->createMany([
+            ['chart_account_id' => $this->cash->chart_account_id, 'debit' => 100000, 'credit' => 0],
+            ['chart_account_id' => $this->expenseAccount->id, 'debit' => 0, 'credit' => 100000],
+        ]);
+        $role = DB::table('roles')->insertGetId(['application_id' => DB::table('applications')->value('id'),
+            'code' => 'ACCOUNTING', 'name' => 'Accounting']);
+        $this->owner->roles()->attach($role);
+        $this->actingAs($this->owner);
+        $url = route('accounting.receipts.destroy', $posted);
+        $this->get(route('accounting.receipts.index'))->assertOk()->assertSee('action="'.$url.'"', false)
+            ->assertSee('Hapus pemasukan ini beserta jurnalnya?');
+
+        $failDelete = true;
+        \Illuminate\Support\Facades\Event::listen('eloquent.deleting: '.Receipt::class, function () use (&$failDelete) {
+            if ($failDelete) {
+                throw new \RuntimeException('Simulated receipt deletion failure');
+            }
+        });
+        $this->delete($url)->assertServerError();
+        $this->assertNotNull($posted->fresh());
+        $this->assertSame(2, $journal->lines()->count());
+
+        $failDelete = false;
+        $this->delete($url)->assertRedirect(route('accounting.receipts.index'))->assertSessionHas('success');
+        $this->assertDatabaseMissing('receipts', ['id' => $posted->id]);
+        $this->assertDatabaseMissing('journal_entries', ['id' => $journal->id]);
+        $this->assertDatabaseMissing('journal_entry_lines', ['journal_entry_id' => $journal->id]);
+        $this->assertDatabaseHas('activity_logs', ['subject_type' => Receipt::class, 'subject_id' => (string) $posted->id,
+            'actor_id' => $this->owner->id, 'action' => 'deleted']);
     }
 
     public function test_manual_receipt_journal_uses_amount_saved_after_the_receipt_was_loaded(): void

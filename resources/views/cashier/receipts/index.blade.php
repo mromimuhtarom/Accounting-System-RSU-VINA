@@ -105,10 +105,10 @@
                             $ownsReceipt = (int) $r->cashier_id === (int) auth()->id();
                             $locked = $r->financialFieldsLocked();
                         @endphp
-                        @if(!$isInsurance || ($ownsReceipt && !$locked))
+                        @if($ownsReceipt && (!$isInsurance || !$locked))
                             <div class="actions">
                                 <a class="btn" href="{{ route($routePrefix.'.edit', $r) }}">{{ $locked ? 'Edit Nama Dokter' : 'Edit' }}</a>
-                                @if(($ownsReceipt || $canDeleteAll) && !$locked && !$r->referral_expense_exists)
+                                @if(!$locked && !$r->referral_expense_exists)
                                     <form method="POST" action="{{ route($routePrefix.'.destroy', $r) }}" onsubmit="return confirm('Hapus pemasukan {{ $r->transaction_no }}?')">
                                         @csrf
                                         @method('DELETE')

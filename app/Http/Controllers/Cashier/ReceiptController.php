@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChartAccount;
 use App\Models\Receipt;
 use App\Models\Guarantor;
-use App\Services\ReceiptEditing;
+use App\Services\ReceiptTransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -30,7 +30,6 @@ class ReceiptController extends Controller
             'accounts' => $this->accounts(),
             'routePrefix' => $this->routePrefix(),
             'isInsurance' => $this->isInsurance(),
-            'canDeleteAll' => !$this->isInsurance() && $request->user()->canManageTransaction(null),
             'cashiers' => \App\Models\User::query()->whereIn('id', $visible->select('cashier_id')->whereNotNull('cashier_id'))->orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -69,8 +68,8 @@ class ReceiptController extends Controller
 
     public function edit(Request $request, Receipt $receipt)
     {
+        $this->ensureOwnedByCashier($request, $receipt);
         if ($this->isInsurance()) {
-            $this->ensureOwnedByCashier($request, $receipt);
             if ($receipt->financialFieldsLocked()) {
                 return redirect()->route($this->routePrefix().'.index')->with('error', 'Penerimaan terkait jurnal atau pelunasan BPJS.');
             }
@@ -91,14 +90,14 @@ class ReceiptController extends Controller
 
     public function update(Request $request, Receipt $receipt)
     {
+        $this->ensureOwnedByCashier($request, $receipt);
         if ($this->isInsurance()) {
-            $this->ensureOwnedByCashier($request, $receipt);
             if ($receipt->financialFieldsLocked()) {
                 return redirect()->route($this->routePrefix().'.index')->with('error', 'Penerimaan terkait jurnal atau pelunasan BPJS.');
             }
             $receipt->update($this->validatedData($request));
         } else {
-            app(ReceiptEditing::class)->update($receipt, $request, $this->validatedData(...));
+            app(ReceiptTransactionService::class)->update($receipt, $request, $this->validatedData(...));
         }
 
         return redirect()
@@ -110,40 +109,22 @@ class ReceiptController extends Controller
     {
         $this->ensureOwnedByCashier($request, $receipt);
 
-        if (\Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->where('receipt_id', $receipt->id)->exists()) {
-            return redirect()->route($this->routePrefix() . '.index')->with('error', 'Penerimaan terhubung dengan pelunasan BPJS; lakukan koreksi melalui rekonsiliasi BPJS.');
+        $error = app(ReceiptTransactionService::class)->delete($receipt);
+        if ($error !== null) {
+            return redirect()->route($this->routePrefix().'.index')->with('error', $error);
         }
-
-        if ($receipt->journal()->exists()) {
-            return redirect()
-                ->route($this->routePrefix() . '.index')
-                ->with('error', 'Transaksi sudah dijurnal oleh Accounting sehingga tidak dapat dihapus oleh Kasir.');
-        }
-
-        if ($receipt->referralExpense()->exists()) {
-            return redirect()
-                ->route($this->routePrefix() . '.index')
-                ->with('error', 'Transaksi sudah memiliki pengeluaran referal sehingga tidak dapat dihapus.');
-        }
-
-        $receipt->delete();
 
         return redirect()
-            ->route($this->routePrefix() . '.index')
+            ->route($this->routePrefix().'.index')
             ->with('success', 'Pemasukan berhasil dihapus.');
     }
 
     private function ensureOwnedByCashier(Request $request, Receipt $receipt): void
     {
+        abort_unless((int) $receipt->cashier_id === (int) $request->user()->id, 403);
         if ($this->isInsurance()) {
             abort_unless($receipt->guarantor()->whereIn('category', Guarantor::INSURANCE_CATEGORIES)->exists(), 403);
-            abort_unless((int)$receipt->cashier_id === (int)$request->user()->id, 403);
-            return;
         }
-        abort_unless(
-            $request->user()?->canManageTransaction($receipt->cashier_id),
-            403
-        );
     }
 
     public function validatedData(Request $request, bool $mastersResolved = false): array

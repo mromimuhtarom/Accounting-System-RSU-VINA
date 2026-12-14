@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChartAccount;
 use App\Models\Receipt;
 use App\Services\JournalService;
-use App\Services\ReceiptEditing;
+use App\Services\ReceiptTransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -81,7 +81,7 @@ class ReceiptController extends Controller
     public function update(Request $request, Receipt $receipt)
     {
         $this->requireAccountingReceiptEditor();
-        app(ReceiptEditing::class)->update($receipt, $request, fn (Request $request) => $this->validatedData($request, true));
+        app(ReceiptTransactionService::class)->update($receipt, $request, fn (Request $request) => $this->validatedData($request, true));
 
         return redirect()
             ->route('accounting.receipts.index')
@@ -91,25 +91,10 @@ class ReceiptController extends Controller
     public function destroy(Receipt $receipt)
     {
         $this->requireAccountingReceiptEditor();
-        if (\Illuminate\Support\Facades\DB::table('bpjs_claim_payments')->where('receipt_id', $receipt->id)->exists()) {
-            return back()->with('error', 'Penerimaan sudah dialokasikan ke klaim BPJS. Koreksi melalui proses rekonsiliasi, bukan mengubah transaksi langsung.');
+        $error = app(ReceiptTransactionService::class)->delete($receipt, allowJournalDeletion: true);
+        if ($error !== null) {
+            return redirect()->route('accounting.receipts.index')->with('error', $error);
         }
-
-        if ($receipt->journal()->exists()) {
-            return back()->with(
-                'error',
-                'Pemasukan yang sudah dijurnal tidak dapat dihapus.'
-            );
-        }
-
-        if ($receipt->referralExpense()->exists()) {
-            return back()->with(
-                'error',
-                'Pemasukan yang sudah memiliki pengeluaran referal tidak dapat dihapus.'
-            );
-        }
-
-        $receipt->delete();
 
         return redirect()
             ->route('accounting.receipts.index')
