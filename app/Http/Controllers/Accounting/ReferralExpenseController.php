@@ -41,7 +41,7 @@ class ReferralExpenseController extends Controller
     {
         return view(
             request()->boolean('multiple') ? 'transactions.batch' : 'accounting.referrals.create',
-            $this->formData() + ['module'=>'referrals', 'action'=>route('accounting.referrals.store'), 'singleUrl'=>route('accounting.referrals.create'), 'returnUrl'=>route('accounting.referrals.index')]
+            $this->formData() + ['module'=>'referrals', 'action'=>\App\Support\ListNavigation::action('accounting.referrals.store'), 'singleUrl'=>\App\Support\ListNavigation::action('accounting.referrals.create'), 'returnUrl'=>\App\Support\ListNavigation::url('accounting.referrals.index')]
         );
     }
 
@@ -72,8 +72,7 @@ class ReferralExpenseController extends Controller
             throw $e;
         }
 
-        return redirect()
-            ->route('accounting.referrals.index')
+        return \App\Support\ListNavigation::redirect('accounting.referrals.index')
             ->with('success', $posted ? 'Referal tersimpan dan jurnal otomatis terposting.' : 'Referal tersimpan; jurnal menunggu pemetaan akun.');
     }
 

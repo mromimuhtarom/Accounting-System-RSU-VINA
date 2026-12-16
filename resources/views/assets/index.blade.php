@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-<div class="card actions"><h2 style="flex:1">Inventaris Barang</h2><a class="btn" href="{{ route('assets.export',request()->only(['q','type','location','condition'])) }}">Export Excel</a>@can('create',\App\Models\Asset::class)<a class="btn primary" href="{{ route('assets.create') }}">Tambah Barang</a>@endcan</div>
+<div class="card actions"><h2 style="flex:1">Inventaris Barang</h2><a class="btn" href="{{ route('assets.export',request()->only(['q','type','location','condition'])) }}">Export Excel</a>@can('create',\App\Models\Asset::class)<a class="btn primary" href="{{ \App\Support\ListNavigation::action('assets.create') }}">Tambah Barang</a>@endcan</div>
 <div class="form-grid">
 @foreach($stats as $label=>$value)<div class="card"><div>{{ $label }}</div><h2>{{ in_array($label,['Harga perolehan tervalidasi','Akumulasi penyusutan','Nilai buku']) ? 'Rp '.number_format($value,2,',','.') : number_format($value,0,',','.') }}</h2></div>@endforeach
 </div>
@@ -16,7 +16,7 @@
 <div class="card"><h3>Kalibrasi jatuh tempo / 30 hari mendatang</h3>@forelse($due as $a)<p><a href="{{ \App\Support\ListNavigation::action('assets.show',$a) }}">{{ $a->name }} — {{ $a->location }}</a><br>{{ $a->calibration_due_at->format('d/m/Y') }} @if($a->calibration_due_at->isPast())(jatuh tempo)@endif</p>@empty<p>Tidak ada jadwal mendekati jatuh tempo.</p>@endforelse</div></div>
 @can('account',\App\Models\Asset::class) @can('approve',\App\Models\Asset::class)
 <div class="card"><h3>Periode accounting aktiva</h3><p>Periode ini mengendalikan jurnal yang berasal dari modul aktiva. Penutupan berlaku permanen melalui modul ini.</p>
-<form method="POST" action="{{ route('assets.periods.store') }}" class="form-grid">@csrf<div class="field"><label>Nama periode</label><input name="name" required></div><div class="field"><label>Mulai</label><input type="date" name="starts_at" required></div><div class="field"><label>Sampai</label><input type="date" name="ends_at" required></div><button class="btn">Buka periode</button></form>
+<form method="POST" action="{{ \App\Support\ListNavigation::action('assets.periods.store') }}" class="form-grid">@csrf<div class="field"><label>Nama periode</label><input name="name" required></div><div class="field"><label>Mulai</label><input type="date" name="starts_at" required></div><div class="field"><label>Sampai</label><input type="date" name="ends_at" required></div><button class="btn">Buka periode</button></form>
 @foreach($periods as $period)<div class="actions"><p>{{ $period->name }}: {{ $period->starts_at->format('d/m/Y') }} – {{ $period->ends_at->format('d/m/Y') }} · {{ $period->status }}</p>@if($period->status==='OPEN')<form method="POST" action="{{ route('assets.periods.close',$period) }}">@csrf<button class="btn danger">Tutup periode</button></form>@endif</div>@endforeach
 </div>@endcan @endcan
 @include('reports.partials.asset-charts')

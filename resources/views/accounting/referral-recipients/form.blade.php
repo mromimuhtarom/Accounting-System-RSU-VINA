@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('content')
 <div class="card"><h2>{{ $recipient ? 'Edit Penerima Referral' : 'Tambah Penerima Referral' }}</h2>
-<form method="POST" action="{{ $recipient ? \App\Support\ListNavigation::action('accounting.referral-recipients.update',$recipient) : route('accounting.referral-recipients.store') }}">@csrf @if($recipient) @method('PUT') @endif
+<form method="POST" action="{{ $recipient ? \App\Support\ListNavigation::action('accounting.referral-recipients.update',$recipient) : \App\Support\ListNavigation::action('accounting.referral-recipients.store') }}">@csrf @if($recipient) @method('PUT') @endif
 @if($recipient)<p>ID: {{ $recipient->code }}</p>@endif
 <div class="form-grid">
 <div class="field"><label>Nama Penerima</label><input name="name" value="{{ old('name',$recipient?->name) }}" maxlength="150" required></div>

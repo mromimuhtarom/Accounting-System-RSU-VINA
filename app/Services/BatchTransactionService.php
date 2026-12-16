@@ -52,7 +52,7 @@ class BatchTransactionService
             foreach ($files as $file) app(TransactionEvidence::class)->delete($file['path']);
             throw $e;
         }
-        return redirect()->route($returnRoute)->with('success', count($children).' transaksi berhasil disimpan sekaligus.');
+        return \App\Support\ListNavigation::redirect($returnRoute)->with('success', count($children).' transaksi berhasil disimpan sekaligus.');
     }
 
     public static function trackFile(Request $request, string $disk, string $path): void

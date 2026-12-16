@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-<div class="page-head"><div><h1 class="page-title">Piutang & Klaim BPJS</h1><p class="page-sub">Pengajuan, verifikasi dan pelunasan terpisah dari penerimaan kas</p></div>@if(auth()->user()->hasRole('CASEMIX', 'ACCOUNTING'))<a class="btn primary" href="{{ route('accounting.bpjs.create') }}">+ Klaim Baru</a>@endif</div>
+<div class="page-head"><div><h1 class="page-title">Piutang & Klaim BPJS</h1><p class="page-sub">Pengajuan, verifikasi dan pelunasan terpisah dari penerimaan kas</p></div>@if(auth()->user()->hasRole('CASEMIX', 'ACCOUNTING'))<a class="btn primary" href="{{ \App\Support\ListNavigation::action('accounting.bpjs.create') }}">+ Klaim Baru</a>@endif</div>
 <div class="stats-grid">
 <div class="card stat-card"><div class="stat-label">Total Klaim</div><div class="stat">{{ number_format($totals->jumlah,0,',','.') }}</div></div>
 <div class="card stat-card"><div class="stat-label">Diajukan</div><div class="stat">Rp {{ number_format($totals->diajukan,0,',','.') }}</div></div>

@@ -14,14 +14,14 @@
     @elseif($role==='KASIR')
         <div class="menu-label">Transaksi Harian</div>
         <a class="{{ request()->routeIs('cashier.receipts.index','cashier.receipts.edit') ? 'active' : '' }}" href="{{ route('cashier.receipts.index') }}" data-menu-keywords="pemasukan uang masuk">Penerimaan</a>
-        <a class="{{ request()->routeIs('cashier.receipts.create') ? 'active' : '' }}" href="{{ route('cashier.receipts.create') }}">Input Penerimaan</a>
+        <a class="{{ request()->routeIs('cashier.receipts.create') ? 'active' : '' }}" href="{{ request()->routeIs('cashier.receipts.index') ? \App\Support\ListNavigation::action('cashier.receipts.create') : route('cashier.receipts.create') }}">Input Penerimaan</a>
         <a class="{{ request()->routeIs('cashier.expenses.index','cashier.expenses.edit') ? 'active' : '' }}" href="{{ route('cashier.expenses.index') }}" data-menu-keywords="uang keluar">Pengeluaran Umum</a>
-        <a class="{{ request()->routeIs('cashier.expenses.create') ? 'active' : '' }}" href="{{ route('cashier.expenses.create') }}">Input Pengeluaran</a>
+        <a class="{{ request()->routeIs('cashier.expenses.create') ? 'active' : '' }}" href="{{ request()->routeIs('cashier.expenses.index') ? \App\Support\ListNavigation::action('cashier.expenses.create') : route('cashier.expenses.create') }}">Input Pengeluaran</a>
         <a class="{{ request()->routeIs('accounting.referrals.*') ? 'active' : '' }}" href="{{ route('accounting.referrals.index') }}">Pengeluaran Referal</a>
     @elseif($role==='ASURANSI')
         <div class="menu-label">Transaksi Harian</div>
         <a class="{{ request()->routeIs('insurance.receipts.index','insurance.receipts.edit') ? 'active' : '' }}" href="{{ route('insurance.receipts.index') }}">Penerimaan Asuransi</a>
-        <a class="{{ request()->routeIs('insurance.receipts.create') ? 'active' : '' }}" href="{{ route('insurance.receipts.create') }}">Input Penerimaan Asuransi</a>
+        <a class="{{ request()->routeIs('insurance.receipts.create') ? 'active' : '' }}" href="{{ request()->routeIs('insurance.receipts.index') ? \App\Support\ListNavigation::action('insurance.receipts.create') : route('insurance.receipts.create') }}">Input Penerimaan Asuransi</a>
     @endif
     @include('layouts.partials.financial-navigation',['showDashboard'=>false])
     @if(in_array($role,['ASURANSI','ACCOUNTING','ADMIN_ACCOUNTING','KEPALA_KEUANGAN','OWNER','DIREKTUR']))

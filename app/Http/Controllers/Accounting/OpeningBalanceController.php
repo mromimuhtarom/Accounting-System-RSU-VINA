@@ -35,7 +35,7 @@ class OpeningBalanceController extends Controller
     {
         $service->save($request->validated(), $request->user()->id);
 
-        return redirect()->route('opening-balances.index')->with('success', 'Draft saldo awal tersimpan. Belum ada jurnal sampai approval dan posting.');
+        return \App\Support\ListNavigation::redirect('opening-balances.index')->with('success', 'Draft saldo awal tersimpan. Belum ada jurnal sampai approval dan posting.');
     }
 
     public function approve(Request $request, OpeningBalance $balance, OpeningBalanceService $service)

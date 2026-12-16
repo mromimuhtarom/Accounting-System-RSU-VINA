@@ -52,7 +52,7 @@ class ExpenseController extends Controller
     {
         return view($request->boolean('multiple') ? 'transactions.batch' : 'accounting.expenses.create', array_merge(
             $this->formData(),
-            ['routePrefix' => $this->routePrefix($request), 'module'=>'expenses', 'action'=>route($this->routePrefix($request).'.store'), 'singleUrl'=>route($this->routePrefix($request).'.create'), 'returnUrl'=>route($this->routePrefix($request).'.index')]
+            ['routePrefix' => $this->routePrefix($request), 'module'=>'expenses', 'action'=>\App\Support\ListNavigation::action($this->routePrefix($request).'.store'), 'singleUrl'=>\App\Support\ListNavigation::action($this->routePrefix($request).'.create'), 'returnUrl'=>\App\Support\ListNavigation::url($this->routePrefix($request).'.index')]
         ));
     }
 
@@ -75,8 +75,7 @@ class ExpenseController extends Controller
             throw $e;
         }
 
-        return redirect()
-            ->route($this->routePrefix($request) . '.index')
+        return \App\Support\ListNavigation::redirect($this->routePrefix($request) . '.index')
             ->with('success', 'Pengeluaran berhasil disimpan.');
     }
 

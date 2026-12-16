@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-<div class="card"><div class="actions"><h2 style="flex:1">Pengeluaran Referal</h2><a class="btn" href="{{ route('accounting.referral-recipients.index') }}">Master Penerima</a><a class="btn" href="{{ route('accounting.referrals.import') }}">Import Excel</a><a class="btn primary" href="{{ route('accounting.referrals.create') }}">Tambah Referal</a><a class="btn" href="{{ route('accounting.referrals.export',request()->except('page')) }}">Export Excel Sesuai Filter</a></div></div>
+<div class="card"><div class="actions"><h2 style="flex:1">Pengeluaran Referal</h2><a class="btn" href="{{ route('accounting.referral-recipients.index') }}">Master Penerima</a><a class="btn" href="{{ \App\Support\ListNavigation::action('accounting.referrals.import') }}">Import Excel</a><a class="btn primary" href="{{ \App\Support\ListNavigation::action('accounting.referrals.create') }}">Tambah Referal</a><a class="btn" href="{{ route('accounting.referrals.export',request()->except('page')) }}">Export Excel Sesuai Filter</a></div></div>
 <div class="card"><form method="GET" class="form-grid">
 <div class="field"><label>Dari Tanggal</label><input type="date" name="date_from" value="{{ request('date_from') }}"></div>
 <div class="field"><label>Sampai Tanggal</label><input type="date" name="date_to" value="{{ request('date_to') }}"></div>

@@ -113,6 +113,7 @@
             </div>
             @include('layouts.partials.navigation-context')
             @if(session('success'))<div class="success" role="status">{{ session('success') }}</div>@endif
+            @if(session('import_warning'))<div class="rsv-note rsv-warning" role="status">{{ session('import_warning') }}</div>@endif
             @if(session('error'))<div class="error" role="alert">{{ session('error') }}</div>@endif
             @if($errors->any())<div class="error" id="form-errors" role="alert"><strong>Periksa data:</strong><ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
             @yield('content')

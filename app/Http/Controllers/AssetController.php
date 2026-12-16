@@ -41,7 +41,7 @@ class AssetController extends Controller
     {
         $asset = $service->create($request->validated(), $request->user()->id);
 
-        return redirect()->route('assets.show', $asset)->with('success', 'Aktiva berhasil disimpan. Lengkapi kapitalisasi Accounting bila memenuhi syarat aktiva tetap.');
+        return \App\Support\ListNavigation::redirect('assets.show', $asset)->with('success', 'Aktiva berhasil disimpan. Lengkapi kapitalisasi Accounting bila memenuhi syarat aktiva tetap.');
     }
 
     public function index(Request $request, AssetAccounting $accounting)

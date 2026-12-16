@@ -1,8 +1,20 @@
 @extends('layouts.app')
 @section('content')
-<div class="page-head"><div><h1 class="page-title">Pencatatan Nonkas</h1><p class="page-sub">Pilih jenis pencatatan; sistem menyiapkan sisi debit dan kredit dengan nominal yang sama.</p></div><a class="btn" href="{{ route('accounting.workspace') }}">Ruang Kerja Accounting</a></div>
-<div class="card"><form method="GET" class="period-filter"><label for="entry-kind">Jenis pencatatan</label><select id="entry-kind" name="kind">@foreach($types as $key=>$type)<option value="{{ $key }}" @selected($kind===$key)>{{ $type['label'] }}</option>@endforeach</select><button class="btn">Pilih Jenis</button></form><p>{{ $types[$kind]['help'] }}</p><p><strong>Form ini tidak mencatat arus kas.</strong> Uang masuk/keluar tetap melalui Penerimaan/Pengeluaran. Untuk pencatatan lebih dari dua akun gunakan jurnal manual yang diverifikasi Accounting.</p></div>
-<div class="card"><form method="POST" action="{{ route('accounting.entries.store') }}" data-accounting-entry>@csrf
+<div class="page-head"><div><h1 class="page-title">Pencatatan Nonkas</h1><p class="page-sub">Pilih jenis pencatatan; sistem menyiapkan sisi debit dan kredit dengan nominal yang sama.</p></div><a class="btn" href="{{ \App\Support\ListNavigation::url('accounting.workspace') }}">Ruang Kerja Accounting</a></div>
+<div class="card"><form method="GET" class="period-filter">
+@if($listContext = \App\Support\ListNavigation::context())
+    @foreach($listContext as $key => $value)
+        @if($key === 'query')
+            @foreach($value as $filter => $filterValue)
+                <input type="hidden" name="_list[query][{{ $filter }}]" value="{{ $filterValue }}">
+            @endforeach
+        @else
+            <input type="hidden" name="_list[{{ $key }}]" value="{{ $value }}">
+        @endif
+    @endforeach
+@endif
+<label for="entry-kind">Jenis pencatatan</label><select id="entry-kind" name="kind">@foreach($types as $key=>$type)<option value="{{ $key }}" @selected($kind===$key)>{{ $type['label'] }}</option>@endforeach</select><button class="btn">Pilih Jenis</button></form><p>{{ $types[$kind]['help'] }}</p><p><strong>Form ini tidak mencatat arus kas.</strong> Uang masuk/keluar tetap melalui Penerimaan/Pengeluaran. Untuk pencatatan lebih dari dua akun gunakan jurnal manual yang diverifikasi Accounting.</p></div>
+<div class="card"><form method="POST" action="{{ \App\Support\ListNavigation::action('accounting.entries.store') }}" data-accounting-entry>@csrf
 <input type="hidden" name="entry_token" value="{{ old('entry_token',$entryToken) }}"><input type="hidden" name="kind" value="{{ $kind }}">
 <h2>{{ $types[$kind]['label'] }}</h2><div class="form-grid">
 <div class="field"><label for="entry-date">Tanggal jurnal *</label><input type="date" id="entry-date" name="journal_date" value="{{ old('journal_date',now('Asia/Jakarta')->toDateString()) }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></div>

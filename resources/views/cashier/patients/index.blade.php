@@ -2,7 +2,7 @@
 @section('content')
 <div class="page-head">
     <div><h1 class="page-title">Data Pasien</h1><p class="page-sub">Kelola data pasien sebelum digunakan pada transaksi penerimaan.</p></div>
-    <a class="btn primary" href="{{ route('cashier.patients.create') }}">＋ Tambah Pasien</a>
+    <a class="btn primary" href="{{ \App\Support\ListNavigation::action('cashier.patients.create') }}">＋ Tambah Pasien</a>
 </div>
 <div class="card">
     <form method="GET" class="form-grid">

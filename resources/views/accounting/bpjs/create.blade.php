@@ -6,10 +6,10 @@
 @media(max-width:780px){.bpjs-new .bpjs-grid{grid-template-columns:1fr}.bpjs-new .bpjs-card{padding:17px}.bpjs-new .bpjs-actions .bpjs-btn{flex:1;text-align:center}}
 </style>
 <div class="bpjs-new">
- <div class="bpjs-intro"><div><h1 class="page-title">Input Klaim BPJS</h1><p class="page-sub">Pendaftaran klaim dan piutang layanan BPJS Kesehatan</p></div><a class="bpjs-btn" href="{{ route('accounting.bpjs.index') }}">← Kembali ke Daftar</a></div>
+ <div class="bpjs-intro"><div><h1 class="page-title">Input Klaim BPJS</h1><p class="page-sub">Pendaftaran klaim dan piutang layanan BPJS Kesehatan</p></div><a class="bpjs-btn" href="{{ \App\Support\ListNavigation::url('accounting.bpjs.index') }}">← Kembali ke Daftar</a></div>
  <div class="bpjs-card">
  <div class="bpjs-hint">ℹ Nominal yang diajukan merupakan data klaim, <strong>bukan kas masuk</strong>. Nominal disetujui dan pencairan dicatat melalui proses verifikasi serta pembayaran yang terpisah.</div>
- <form method="POST" action="{{ route('accounting.bpjs.store') }}">@csrf
+ <form method="POST" action="{{ \App\Support\ListNavigation::action('accounting.bpjs.store') }}">@csrf
  <section class="bpjs-section"><h3>01 · Identitas Pasien & Pelayanan</h3><p>Lengkapi nomor SEP dan identitas pelayanan untuk mencegah duplikasi klaim.</p>
  <div class="bpjs-grid">
  <div class="bpjs-field"><label for="sep_no">Nomor SEP <span class="bpjs-required">*</span></label><input id="sep_no" name="sep_no" maxlength="60" value="{{ old('sep_no') }}" placeholder="Masukkan nomor SEP" required autofocus>@error('sep_no')<span class="bpjs-error">{{ $message }}</span>@enderror</div>
@@ -26,6 +26,6 @@
  <div class="bpjs-field"><label for="claimed_amount">Nominal Diajukan (Rp) <span class="bpjs-required">*</span></label><input id="claimed_amount" type="number" inputmode="decimal" min="0" step="0.01" name="claimed_amount" value="{{ old('claimed_amount') }}" placeholder="0" required>@error('claimed_amount')<span class="bpjs-error">{{ $message }}</span>@enderror</div>
  <div class="bpjs-field bpjs-full"><label for="notes">Catatan Tambahan</label><textarea id="notes" name="notes" placeholder="Catatan kelengkapan berkas atau keterangan klaim">{{ old('notes') }}</textarea>@error('notes')<span class="bpjs-error">{{ $message }}</span>@enderror</div>
  </div></section>
- <div class="bpjs-actions"><a href="{{ route('accounting.bpjs.index') }}" class="bpjs-btn">Batal</a><button type="submit" class="bpjs-btn bpjs-btn-save">＋ Simpan Klaim BPJS</button></div>
+ <div class="bpjs-actions"><a href="{{ \App\Support\ListNavigation::url('accounting.bpjs.index') }}" class="bpjs-btn">Batal</a><button type="submit" class="bpjs-btn bpjs-btn-save">＋ Simpan Klaim BPJS</button></div>
  </form></div></div>
 @endsection

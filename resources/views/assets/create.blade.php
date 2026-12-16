@@ -9,7 +9,7 @@
 @endif
 <div class="card"><p>{{ $editing ? 'Perbarui identitas dan informasi master inventaris. Untuk memeriksa nilai per bulan, gunakan tombol Periksa data per bulan pada panel asal data di atas.' : 'Catat inventaris baru beserta lokasi dan penanggung jawabnya.' }} Harga pada form ini merupakan informasi awal. Kapitalisasi dan penyusutan diproses terpisah oleh Accounting setelah diverifikasi.</p><p><strong>Cara mengisi:</strong> isi bagian 1 sampai 4, periksa kembali, lalu pilih {{ $editing ? 'Simpan Perubahan' : 'Simpan Aktiva' }}. Kolom bertanda * wajib diisi.</p>
 @if($editing)<p>Perubahan lokasi dan penanggung jawab masuk ke riwayat mutasi. Jenis, jumlah, harga sementara, dan tahun terkunci jika proses kapitalisasi sudah dibuat.</p>@endif
-<form id="asset-entry-form" method="POST" action="{{ $editing ? \App\Support\ListNavigation::action('assets.update',$asset) : route('assets.store') }}">@csrf
+<form id="asset-entry-form" method="POST" action="{{ $editing ? \App\Support\ListNavigation::action('assets.update',$asset) : \App\Support\ListNavigation::action('assets.store') }}">@csrf
 @if($editing) @method('PUT')<input type="hidden" name="lock_version" value="{{ old('lock_version',$asset->lock_version) }}">@else<input type="hidden" name="entry_token" value="{{ old('entry_token',$entryToken) }}">@endif
 <div class="form-grid">
 <h3 class="form-section-title">1. Identitas aktiva</h3>

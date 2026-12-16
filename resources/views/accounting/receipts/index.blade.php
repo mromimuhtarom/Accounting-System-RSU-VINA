@@ -2,12 +2,12 @@
 
 @section('content')
 <div class="page-head">
-    <a class="btn" href="{{ route('accounting.excel-import', ['module'=>'receipts']) }}">Import Excel</a>
+    <a class="btn" href="{{ \App\Support\ListNavigation::action('accounting.excel-import', ['module'=>'receipts']) }}">Import Excel</a>
     <div>
         <h1 class="page-title">Pemasukan</h1>
         <p class="page-sub">Kode pemasukan menggunakan Chart of Accounts yang sama dengan Pengeluaran.</p>
     </div>
-    <a class="btn primary" href="{{ route('accounting.receipts.create') }}">＋ Input Pemasukan</a>
+    <a class="btn primary" href="{{ \App\Support\ListNavigation::action('accounting.receipts.create') }}">＋ Input Pemasukan</a>
     <a class="btn" href="{{ route('excel.receipts', request()->only(['date_from', 'date_to', 'account_id', 'search'])) }}">Export Excel Bulanan</a>
 </div>
 

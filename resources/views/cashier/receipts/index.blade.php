@@ -2,12 +2,12 @@
 
 @section('content')
 <div class="page-head">
-    <a class="btn" href="{{ $isInsurance ? route('insurance.receipts.excel-import') : route('cashier.excel-import', ['module'=>'receipts']) }}">Import Excel</a>
+    <a class="btn" href="{{ $isInsurance ? \App\Support\ListNavigation::action('insurance.receipts.excel-import') : \App\Support\ListNavigation::action('cashier.excel-import', ['module'=>'receipts']) }}">Import Excel</a>
     <div>
         <h1 class="page-title">{{ $isInsurance ? 'Penerimaan Asuransi' : 'Semua Data Penerimaan' }}</h1>
         <p class="page-sub">{{ $isInsurance ? 'Menampilkan penerimaan BPJS, asuransi, dan penjamin sesuai kategori modul Asuransi.' : 'Kasir dapat melihat seluruh penerimaan.' }} Edit dan hapus hanya tersedia untuk transaksi milik sendiri yang belum dijurnal.</p>
     </div>
-    <a class="btn primary" href="{{ route($routePrefix . '.create') }}">＋ Input Pemasukan</a>
+    <a class="btn primary" href="{{ \App\Support\ListNavigation::action($routePrefix . '.create') }}">＋ Input Pemasukan</a>
     @unless($isInsurance)
     <a class="btn" href="{{ route('excel.receipts', request()->only(['date_from', 'date_to', 'account_id', 'cashier_id', 'search'])) }}">Export Excel Bulanan</a>
     @endunless

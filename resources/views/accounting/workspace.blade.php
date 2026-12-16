@@ -4,9 +4,9 @@
 <div class="page-head"><div><h1 class="page-title">Ruang Kerja Accounting</h1><p class="page-sub">Input transaksi, periksa kelengkapan, lalu analisis saldo akun.</p></div><form method="GET" class="period-filter"><label for="work-date">Sampai tanggal</label><input type="date" id="work-date" name="as_of" value="{{ $sources['as_of'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required><button class="btn primary">Tampilkan</button></form></div>
 @if($canInput)
 <div class="card"><h2>1. Catat sesuai jenis transaksi</h2><div class="accounting-task-grid">
-<div><h3>Pemasukan / Penerimaan</h3><p>Uang yang benar-benar masuk, termasuk pencairan asuransi. Isi manual satu kali sesuai bukti.</p><a class="btn primary" href="{{ route('accounting.receipts.create') }}">Input Penerimaan</a></div>
-<div><h3>Pengeluaran</h3><p>Uang yang benar-benar dibayar. Pilih kategori dan rekening kas/bank yang digunakan.</p><a class="btn primary" href="{{ route('accounting.pengeluaran.create') }}">Input Pengeluaran</a></div>
-<div><h3>Aset, utang &amp; ekuitas nonkas</h3><p>Form dua akun untuk aset kredit, beban belum dibayar, koreksi penyusutan, dan reklasifikasi ekuitas.</p><a class="btn primary" href="{{ route('accounting.entries.create') }}">Input Pencatatan Nonkas</a></div>
+<div><h3>Pemasukan / Penerimaan</h3><p>Uang yang benar-benar masuk, termasuk pencairan asuransi. Isi manual satu kali sesuai bukti.</p><a class="btn primary" href="{{ \App\Support\ListNavigation::action('accounting.receipts.create') }}">Input Penerimaan</a></div>
+<div><h3>Pengeluaran</h3><p>Uang yang benar-benar dibayar. Pilih kategori dan rekening kas/bank yang digunakan.</p><a class="btn primary" href="{{ \App\Support\ListNavigation::action('accounting.pengeluaran.create') }}">Input Pengeluaran</a></div>
+<div><h3>Aset, utang &amp; ekuitas nonkas</h3><p>Form dua akun untuk aset kredit, beban belum dibayar, koreksi penyusutan, dan reklasifikasi ekuitas.</p><a class="btn primary" href="{{ \App\Support\ListNavigation::action('accounting.entries.create') }}">Input Pencatatan Nonkas</a></div>
 <div><h3>Saldo awal pembukuan</h3><p>Posisi awal aset, kewajiban, dan ekuitas berdasarkan dokumen. Gunakan sekali saat awal pembukuan.</p><a class="btn" href="{{ route('opening-balances.index') }}">Periksa Saldo Awal</a></div>
 </div></div>
 @endif

@@ -9,7 +9,7 @@
 </div>
 @if(!$balance || $balance->status==='DRAFT')
 @can('manage',\App\Models\OpeningBalance::class)
-<div class="card"><h3>{{ $balance ? 'Edit draft saldo awal' : 'Input saldo awal' }}</h3><form method="POST" action="{{ route('opening-balances.store') }}" data-opening-form>@csrf
+<div class="card"><h3>{{ $balance ? 'Edit draft saldo awal' : 'Input saldo awal' }}</h3><form method="POST" action="{{ \App\Support\ListNavigation::action('opening-balances.store') }}" data-opening-form>@csrf
 <input type="hidden" name="version" value="{{ old('version',$balance?->version??0) }}">
 <div class="form-grid"><div class="field"><label for="opening-date">Tanggal saldo awal *</label><input id="opening-date" type="date" name="balance_date" value="{{ old('balance_date',$balance?->balance_date?->format('Y-m-d')) }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required><small>Posisi akhir hari, bukan tanggal input ke aplikasi.</small></div><div class="field"><label for="opening-evidence">Referensi dokumen dan hasil rekonsiliasi *</label><textarea id="opening-evidence" name="evidence" minlength="10" maxlength="10000" required>{{ old('evidence',$balance?->evidence) }}</textarea></div></div>
 <p>Isi nominal positif. Pilihan <strong>Saldo normal akun</strong> mengikuti COA: sistem menentukan debit/kreditnya. Jika saldonya berlawanan dengan saldo normal, Accounting dapat memilih posisi secara langsung. Baris kosong atau nominal nol dilewati.</p>

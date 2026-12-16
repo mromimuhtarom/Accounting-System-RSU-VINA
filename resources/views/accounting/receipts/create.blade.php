@@ -1,17 +1,17 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="card actions"><a class="btn primary" href="{{ route('accounting.receipts.create', ['multiple'=>1]) }}">Input Banyak Sekaligus</a><a class="btn" href="{{ route('accounting.receipts.create', ['multiple'=>1, 'grouped'=>1]) }}">Satu Kategori, Banyak Rincian</a></div>
+<div class="card actions"><a class="btn primary" href="{{ \App\Support\ListNavigation::action('accounting.receipts.create', ['multiple'=>1]) }}">Input Banyak Sekaligus</a><a class="btn" href="{{ \App\Support\ListNavigation::action('accounting.receipts.create', ['multiple'=>1, 'grouped'=>1]) }}">Satu Kategori, Banyak Rincian</a></div>
 <div class="page-head">
     <div>
         <h1 class="page-title">Input Pemasukan</h1>
         <p class="page-sub">Format input mengikuti buku pemasukan RS. Vina Estetica. Kode dipilih dari Chart of Accounts.</p>
     </div>
-    <a class="btn" href="{{ route('accounting.receipts.index') }}">Lihat Pemasukan</a>
+    <a class="btn" href="{{ \App\Support\ListNavigation::url('accounting.receipts.index') }}">Lihat Pemasukan</a>
 </div>
 
 <div class="card">
-    <form method="POST" action="{{ route('accounting.receipts.store') }}">
+    <form method="POST" action="{{ \App\Support\ListNavigation::action('accounting.receipts.store') }}">
         @csrf
 
         <div class="form-grid">
@@ -116,6 +116,7 @@
 
         <div style="margin-top:18px">
             <button class="btn primary" type="submit">Simpan Pemasukan</button>
+            <a class="btn" href="{{ \App\Support\ListNavigation::url('accounting.receipts.index') }}">Batal</a>
         </div>
     </form>
 </div>

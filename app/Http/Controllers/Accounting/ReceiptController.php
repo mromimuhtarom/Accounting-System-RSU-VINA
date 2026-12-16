@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
 use App\Models\ChartAccount;
+use App\Models\Guarantor;
 use App\Models\Receipt;
 use App\Services\JournalService;
 use App\Services\ReceiptTransactionService;
@@ -33,11 +34,9 @@ class ReceiptController extends Controller
         $this->requireAccountingReceiptEditor();
 
         return view(request()->boolean('multiple') ? 'transactions.batch' : 'accounting.receipts.create', [
-            'module'=>'receipts', 'action'=>route('accounting.receipts.store'), 'singleUrl'=>route('accounting.receipts.create'), 'returnUrl'=>route('accounting.receipts.index'),
+            'module'=>'receipts', 'action'=>\App\Support\ListNavigation::action('accounting.receipts.store'), 'singleUrl'=>\App\Support\ListNavigation::action('accounting.receipts.create'), 'returnUrl'=>\App\Support\ListNavigation::url('accounting.receipts.index'),
             'accounts' => $this->accounts(),
-            'guarantors' => \App\Models\Guarantor::query()
-                ->orderBy('name')
-                ->get(),
+            'guarantors' => $this->guarantors(),
         ]);
     }
 
@@ -58,8 +57,7 @@ class ReceiptController extends Controller
             return app(\App\Services\AutomaticJournalService::class)->receipt($receipt, $request->user()->id);
         });
 
-        return redirect()
-            ->route('accounting.receipts.index')
+        return \App\Support\ListNavigation::redirect('accounting.receipts.index')
             ->with('success', $posted ? 'Penerimaan tersimpan dan jurnal otomatis terposting.' : 'Penerimaan tersimpan; jurnal menunggu kelengkapan pemetaan akun dan metode pembayaran.');
     }
 
@@ -75,6 +73,7 @@ class ReceiptController extends Controller
         return view('accounting.receipts.edit', [
             'receipt' => $receipt,
             'accounts' => $this->accounts(),
+            'guarantors' => $this->guarantors(),
         ]);
     }
 
@@ -145,7 +144,7 @@ class ReceiptController extends Controller
             'rs' => ['nullable', 'string', 'max:100'],
             'amount' => ['required', 'numeric', 'gt:0'],
             'guarantor_id' => ['nullable', 'integer', ...($mastersResolved ? [] : ['exists:guarantors,id'])],
-            'service_type' => ['nullable', 'in:RAWAT_JALAN,RAWAT_INAP,MCU,LAINNYA'],
+            'service_type' => ['nullable', Rule::in(array_keys(Receipt::SERVICE_TYPES))],
         ];
 
         if ($includeStatus) {
@@ -155,11 +154,16 @@ class ReceiptController extends Controller
         return $request->validate($rules);
     }
 
+    private function guarantors()
+    {
+        return Guarantor::orderBy('name')->get(['id', 'name']);
+    }
+
     private function accounts()
     {
         return ChartAccount::where('is_active', true)
             ->where('type', 'REVENUE')
             ->orderBy('code')
-            ->get();
+            ->get(['id', 'code', 'name']);
     }
 }

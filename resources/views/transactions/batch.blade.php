@@ -40,8 +40,8 @@
 @csrf
 <div class="card actions">
 <a class="btn" href="{{ $singleUrl }}">Form Biasa</a>
-<a class="btn" href="{{ $singleUrl }}?multiple=1">{{ $usesExpenseCoa ? 'Banyak Transaksi / COA Berbeda' : 'Banyak Transaksi / Kategori Berbeda' }}</a>
-<a class="btn" href="{{ $singleUrl }}?multiple=1&amp;grouped=1">{{ $groupedLabel }}</a>
+<a class="btn" href="{{ \Illuminate\Support\Uri::of($singleUrl)->withQuery(['multiple' => 1]) }}">{{ $usesExpenseCoa ? 'Banyak Transaksi / COA Berbeda' : 'Banyak Transaksi / Kategori Berbeda' }}</a>
+<a class="btn" href="{{ \Illuminate\Support\Uri::of($singleUrl)->withQuery(['multiple' => 1, 'grouped' => 1]) }}">{{ $groupedLabel }}</a>
 </div>
 @if($grouped)
 <div class="card"><h3>{{ $groupedLabel }}</h3><p>Pilihan di sini berlaku untuk semua rincian. Setiap rincian disimpan sebagai transaksi tersendiri; total dihitung di bawah.</p><div class="form-grid">

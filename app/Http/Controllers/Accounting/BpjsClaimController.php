@@ -24,7 +24,7 @@ class BpjsClaimController extends Controller {
   $d=$request->validate(['sep_no'=>'required|string|max:60|unique:bpjs_claims,sep_no','patient_name'=>'required|string|max:150','medical_record_no'=>'nullable|string|max:50','service_date'=>'required|date','service_type'=>'required|in:RAWAT_INAP,RAWAT_JALAN','batch_no'=>'nullable|string|max:100','submitted_at'=>'nullable|date','hospital_tariff'=>'nullable|numeric|min:0','claimed_amount'=>'required|numeric|min:0','notes'=>'nullable|string|max:3000']);
   $d['created_by']=$request->user()->id;
   $c=BpjsClaim::create($d);
-  return redirect()->route('accounting.bpjs.show',$c)->with('success','Klaim ditambahkan; belum dicatat sebagai kas masuk.');
+  return \App\Support\ListNavigation::redirect('accounting.bpjs.show',$c)->with('success','Klaim ditambahkan; belum dicatat sebagai kas masuk.');
  }
  public function show(BpjsClaim $claim){
   $claim->load(['payments.receipt','events']);

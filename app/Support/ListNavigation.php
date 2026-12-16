@@ -11,7 +11,8 @@ class ListNavigation
         'accounting.pengeluaran.index', 'cashier.expenses.index', 'accounting.referrals.index',
         'accounting.referral-recipients.index', 'accounting.master.index', 'cashier.patients.index',
         'insurance.index', 'assets.index', 'it.users.index', 'reports.monthly.detail',
-        'reports.financial-source-transactions',
+        'reports.financial-source-transactions', 'accounting.jurnal.index', 'accounting.bpjs.index',
+        'opening-balances.index', 'accounting.workspace', 'reports.financial-sources',
     ];
 
     private const PATH_PARAMETERS = ['accounting.master.index' => 'type', 'reports.financial-source-transactions' => 'kind'];
@@ -24,6 +25,7 @@ class ListNavigation
         if ($context === null && in_array($current, self::LISTS, true)) {
             $query = self::filters(request()->query());
             if ($query !== [] || in_array($current, ['assets.index', 'accounting.referral-recipients.index'], true)
+                || str_ends_with($route, '.create') || str_ends_with($route, '.excel-import') || str_ends_with($route, '.import')
                 || !str_starts_with($route, substr($current, 0, strrpos($current, '.') + 1))) {
                 $context = ['route' => $current, 'query' => $query];
                 if ($parameter = self::PATH_PARAMETERS[$current] ?? null) {
@@ -55,7 +57,7 @@ class ListNavigation
         return redirect()->to(self::url($default, $parameters));
     }
 
-    private static function context(): ?array
+    public static function context(): ?array
     {
         $context = request()->query('_list');
         if (!is_array($context) || !in_array($context['route'] ?? null, self::LISTS, true)) {

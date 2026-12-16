@@ -479,11 +479,24 @@ class ExpenseAccessTest extends TestCase
                 'description' => 'Koreksi', 'amount' => 200000, 'payment_method' => 'CASH', 'cash_bank_account_id' => $this->cash->id,
             ])->assertSessionHasNoErrors()->assertRedirect(route('accounting.pengeluaran.index'));
             $this->assertSame($this->owner->id, $expense->fresh()->created_by);
-            $this->get(route('accounting.receipts.edit', $receipt))->assertOk();
-            $this->put(route('accounting.receipts.update', $receipt), [
-                'transaction_date' => '2026-10-25', 'chart_account_id' => $revenue->id,
-                'notes' => 'Koreksi', 'amount' => 200000, 'status' => 'ACTIVE',
-            ])->assertSessionHasNoErrors()->assertRedirect(route('accounting.receipts.index'));
+            $edit = route('accounting.receipts.edit', $receipt);
+            $update = route('accounting.receipts.update', $receipt);
+            $guarantor = \App\Models\Guarantor::create(['code' => 'EDIT-'.$code, 'name' => 'Penjamin '.$code, 'category' => 'BPJS']);
+            $receipt->update(['service_type' => 'RAWAT_JALAN']);
+            $this->get($edit)->assertOk()->assertSee('name="guarantor_id"', false)
+                ->assertSee('value="'.$receipt->guarantor_id.'" selected', false)
+                ->assertSee('value="RAWAT_JALAN" selected', false);
+            $payload = ['transaction_date' => '2026-10-25', 'chart_account_id' => $revenue->id,
+                'notes' => 'Koreksi', 'amount' => 200000, 'status' => 'ACTIVE'];
+            $this->from($edit)->put($update, $payload + ['guarantor_id' => 999999, 'service_type' => 'SALAH'])
+                ->assertRedirect($edit)->assertSessionHasErrors(['guarantor_id', 'service_type']);
+            $this->get($edit)->assertOk();
+            $this->put($update, $payload + ['guarantor_id' => $guarantor->id, 'service_type' => 'RAWAT_INAP'])
+                ->assertSessionHasNoErrors()->assertRedirect(route('accounting.receipts.index'));
+            $this->get($edit)->assertOk()->assertSee('value="'.$guarantor->id.'" selected', false)
+                ->assertSee('value="RAWAT_INAP" selected', false);
+            $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'guarantor_id' => $guarantor->id,
+                'service_type' => 'RAWAT_INAP']);
             $this->assertSame($this->owner->id, $receipt->fresh()->cashier_id);
             $this->delete(route('accounting.pengeluaran.destroy', $expense))->assertRedirect(route('accounting.pengeluaran.index'));
             $this->delete(route('accounting.receipts.destroy', $receipt))->assertRedirect(route('accounting.receipts.index'));

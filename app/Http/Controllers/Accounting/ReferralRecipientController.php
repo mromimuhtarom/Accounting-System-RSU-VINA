@@ -81,7 +81,7 @@ class ReferralRecipientController extends Controller
         $header = array_search(true, array_map(fn ($row) => in_array('nama', array_map(fn ($v) => ReferralRecipient::normalizeName((string) $v), $row), true), array_slice($rows, 0, 30)), true);
         if ($header !== false) $rows = array_slice($rows, $header);
         $result = $service->import($rows);
-        return back()->with('success', "Import selesai: {$result['created']} penerima baru, {$result['reused']} baris menggunakan data existing.");
+        return \App\Support\ListNavigation::redirect('accounting.referral-recipients.index')->with('success', "Import selesai: {$result['created']} penerima baru, {$result['reused']} baris menggunakan data existing.");
     }
 
     public function template()

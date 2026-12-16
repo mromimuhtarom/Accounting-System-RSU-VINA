@@ -39,7 +39,7 @@ class UserController extends Controller
         ]);
         $this->syncRoles($user, $data['role_ids']);
 
-        return redirect()->route('it.users.index')->with('success', 'Akun berhasil dibuat.');
+        return \App\Support\ListNavigation::redirect('it.users.index')->with('success', 'Akun berhasil dibuat.');
     }
 
     public function edit(User $user)

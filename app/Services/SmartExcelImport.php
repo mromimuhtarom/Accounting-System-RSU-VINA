@@ -272,11 +272,12 @@ class SmartExcelImport
         $mapping = $this->mapping($headers, $module);
         $dateField = $module === 'receipts' ? 'transaction_date' : 'expense_date';
         $candidates = [$dateField => [], 'amount' => []];
+        $sample = array_slice($rows, 0, 20);
         foreach ($headers as $column => $header) {
             if (isset($mapping[$column])) {
                 continue;
             }
-            $values = array_values(array_filter(array_column(array_slice($rows, 0, 20), $column), fn ($v) => $v !== null && $v !== ''));
+            $values = array_values(array_filter(array_column($sample, $column), fn ($v) => $v !== null && $v !== ''));
             if (! $values) {
                 continue;
             }
@@ -423,11 +424,16 @@ class SmartExcelImport
                     }
                     // IDs and unique codes take precedence; normalized names require one match.
                     $match = $ids->get((string) $value);
+                    if ($match) {
+                        $data[$field] = $match->id;
+                        continue;
+                    }
+
                     $matches = $codes->get($this->normalize($value)) ?? $names->get($this->masterName($field, (string) $value));
-                    if (!$match && $matches?->count() !== 1) {
+                    if ($matches?->count() !== 1) {
                         throw new \RuntimeException($field.': tidak ditemukan atau ambigu; pilih data master pada baris ini.');
                     }
-                    $data[$field] = ($match ?? $matches->first())->id;
+                    $data[$field] = $matches->first()->id;
                 }
                 if (isset($data['payment_method'])) {
                     $data['payment_method'] = strtoupper($data['payment_method']);

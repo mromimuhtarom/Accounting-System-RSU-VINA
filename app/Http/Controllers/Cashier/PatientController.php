@@ -37,7 +37,7 @@ class PatientController extends Controller
         $data['created_by'] = $request->user()->id;
         Patient::create($data);
 
-        return redirect()->route('cashier.patients.index')->with('success', 'Data pasien berhasil ditambahkan.');
+        return \App\Support\ListNavigation::redirect('cashier.patients.index')->with('success', 'Data pasien berhasil ditambahkan.');
     }
 
     public function edit(Patient $patient) { return view('cashier.patients.edit', compact('patient')); }

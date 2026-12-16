@@ -1,6 +1,12 @@
 @extends('layouts.app')
 @section('content')
-<div class="page-head"><div><h1 class="page-title">Smart Excel Import — {{ $module === 'receipts' ? 'Pemasukan' : ($module === 'referrals' ? 'Pengeluaran Referral' : 'Pengeluaran') }}</h1><p class="page-sub">Upload Excel → Auto Mapping → Preview & Validation → Confirm Import → Result</p>@if($module === 'referrals')<p>Gunakan ID, kode, atau nama penerima yang tersedia di Master Penerima. Nama baru atau ambigu harus diperiksa di master terlebih dahulu.</p>@endif</div><a class="btn" href="{{ route($returnRoute) }}">Kembali</a></div>
+@php
+    $importUrl = fn (array $query = []) => \App\Support\ListNavigation::action(
+        request()->route()->getName(),
+        array_intersect_key(request()->route()->parameters(), array_flip(request()->route()->parameterNames())) + $query,
+    );
+@endphp
+<div class="page-head"><div><h1 class="page-title">Smart Excel Import — {{ $module === 'receipts' ? 'Pemasukan' : ($module === 'referrals' ? 'Pengeluaran Referral' : 'Pengeluaran') }}</h1><p class="page-sub">Upload Excel → Auto Mapping → Preview & Validation → Confirm Import → Result</p>@if($module === 'referrals')<p>Gunakan ID, kode, atau nama penerima yang tersedia di Master Penerima. Nama baru atau ambigu harus diperiksa di master terlebih dahulu.</p>@endif</div><a class="btn" href="{{ \App\Support\ListNavigation::url($returnRoute) }}">Kembali</a></div>
 @if($errors->any())<div class="rsv-note rsv-warning">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
 @if(session('import_notice'))<div class="rsv-note rsv-warning" role="status">{{ session('import_notice') }}</div>@endif
 @if($importBusy)<div class="rsv-note rsv-warning" role="status">Konfirmasi belum bisa dimulai. Coba lagi setelah proses impor lain selesai. Pratinjau dan draf yang sudah disimpan masih tersedia.</div>@endif
@@ -9,9 +15,9 @@
 @else
 <div class="card">
     @if($draftToken && !$token)
-        <div class="actions"><a class="btn primary" href="{{ request()->url() }}?resume=1">Lanjutkan Draf Impor</a></div>
+        <div class="actions"><a class="btn primary" href="{{ $importUrl(['resume' => 1]) }}">Lanjutkan Draf Impor</a></div>
     @endif
-    <form method="POST" action="{{ request()->url() }}" enctype="multipart/form-data">
+    <form method="POST" action="{{ $importUrl() }}" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="action" value="upload">
         <div class="form-grid">
@@ -23,8 +29,8 @@
                 <div class="field"><label for="import-bank">Kas/Bank untuk kolom kosong</label><select id="import-bank" name="default_bank"><option value="">Otomatis (Kas Utama)</option>@foreach($masters['cash_bank_account_id'] as $bank)<option value="{{ $bank->id }}" @selected((string) old('default_bank') === (string) $bank->id)>{{ $bank->name }}</option>@endforeach</select></div>
             @endif
         </div>
-        <div class="actions"><button class="btn primary">Upload & Auto Mapping</button><a class="btn" href="{{ request()->url() }}?template=1">Unduh Template Excel</a>
-        @if($module !== 'referrals')<a class="btn" href="{{ request()->url() }}?template=1&amp;flat=1">Template Format Tabel</a>@endif</div>
+        <div class="actions"><button class="btn primary">Upload & Auto Mapping</button><a class="btn" href="{{ $importUrl(['template' => 1]) }}">Unduh Template Excel</a>
+        @if($module !== 'referrals')<a class="btn" href="{{ $importUrl(['template' => 1, 'flat' => 1]) }}">Template Format Tabel</a>@endif</div>
     </form>
     @if($module !== 'referrals')
         <p>Format bulanan membaca tanggal di atas tiap grup. Isi nama tab untuk impor satu worksheet. Jika melebihi 5.000 transaksi, impor per worksheet. Baris total dan saldo awal pemasukan dilewati.</p>
@@ -55,7 +61,7 @@
     $skippedRows = array_fill_keys($skipped, true);
     $masterById = $transactionEditor ? array_map(fn ($records) => $records->keyBy('id'), $masters) : [];
 @endphp
-<form method="POST">@csrf<input type="hidden" name="token" value="{{ $token }}">
+<form method="POST" action="{{ $importUrl() }}">@csrf<input type="hidden" name="token" value="{{ $token }}">
 @if($transactionEditor)<input type="hidden" name="preview_from" value="{{ $previewPage }}">@endif
 <div class="card"><h3>Mapping Kolom</h3><div class="form-grid">@foreach($headers as $column=>$header)<div class="field"><label>Kolom {{ $column + 1 }}: {{ $header ?: '(tanpa header)' }}</label><select name="mapping[{{ $column }}]" onchange="document.getElementById('confirm-import').disabled=true"><option value="">Lewati kolom</option>@foreach($fields as $field=>$label)<option value="{{ $field }}" @selected(($mapping[$column] ?? '') === $field)>{{ explode('|',$label)[0] }} ({{ $field }})</option>@endforeach</select></div>@endforeach</div><button class="btn" name="action" value="preview">Perbarui Preview & Validasi</button></div>
 <div class="card" id="import-preview">
@@ -63,7 +69,7 @@
     <p>Warning perlu diperiksa. Error dan Duplicate tidak disimpan. Setelah koreksi, perbarui preview sebelum konfirmasi.</p>
     @if($transactionEditor)
         <p>Buka {{ $editLabel }} untuk koreksi per baris. Pindah halaman untuk menyimpan koreksi dan pilihan Lewati. Konfirmasi berlaku untuk seluruh halaman.</p>
-        <div class="actions"><button class="btn" name="action" value="preview" formaction="{{ request()->url() }}#import-preview">{{ $module === 'expenses' ? 'Simpan Draf & Validasi' : 'Simpan Koreksi & Validasi' }}</button></div>
+        <div class="actions"><button class="btn" name="action" value="preview" formaction="{{ $importUrl() }}#import-preview">{{ $module === 'expenses' ? 'Simpan Draf & Validasi' : 'Simpan Koreksi & Validasi' }}</button></div>
     @endif
     <div class="table-wrap">
         <table data-sort-preview>
@@ -103,11 +109,11 @@
     @if($lastPreviewPage > 1)
         <nav class="actions" aria-label="Halaman pratinjau">
             @if($previewPage > 1)
-                <button class="btn" name="action" value="page" formaction="{{ request()->url() }}?preview_page={{ $previewPage - 1 }}#import-preview">Sebelumnya</button>
+                <button class="btn" name="action" value="page" formaction="{{ $importUrl(['preview_page' => $previewPage - 1]) }}#import-preview">Sebelumnya</button>
             @endif
             <span>Halaman {{ $previewPage }} dari {{ $lastPreviewPage }}</span>
             @if($previewPage < $lastPreviewPage)
-                <button class="btn" name="action" value="page" formaction="{{ request()->url() }}?preview_page={{ $previewPage + 1 }}#import-preview">Berikutnya</button>
+                <button class="btn" name="action" value="page" formaction="{{ $importUrl(['preview_page' => $previewPage + 1]) }}#import-preview">Berikutnya</button>
             @endif
         </nav>
     @endif
@@ -155,7 +161,7 @@
         <div class="import-expense-editor-body" data-expense-editor-body></div>
         <footer class="import-expense-editor-footer">
             <button class="btn" type="button" data-expense-editor-done>Selesai Edit</button>
-            <button class="btn primary" name="action" value="preview" formaction="{{ request()->url() }}#import-preview">{{ $module === 'expenses' ? 'Simpan Draf & Validasi' : 'Simpan Koreksi & Validasi' }}</button>
+            <button class="btn primary" name="action" value="preview" formaction="{{ $importUrl() }}#import-preview">{{ $module === 'expenses' ? 'Simpan Draf & Validasi' : 'Simpan Koreksi & Validasi' }}</button>
         </footer>
     </dialog>
     <div data-expense-editor-storage hidden></div>

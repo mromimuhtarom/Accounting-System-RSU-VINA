@@ -2,10 +2,10 @@
 @section('content')
 <div class="card">
     <div class="actions">
-        <a class="btn" href="{{ route($isCashier ? 'cashier.excel-import' : 'accounting.excel-import', ['module'=>'expenses']) }}">Import Excel</a>
+        <a class="btn" href="{{ \App\Support\ListNavigation::action($isCashier ? 'cashier.excel-import' : 'accounting.excel-import', ['module'=>'expenses']) }}">Import Excel</a>
         <h2 style="flex:1">Pengeluaran Umum</h2>
 
-        <a class="btn primary" href="{{ route($routePrefix . '.create') }}">Tambah Pengeluaran</a>
+        <a class="btn primary" href="{{ \App\Support\ListNavigation::action($routePrefix . '.create') }}">Tambah Pengeluaran</a>
         <a class="btn" href="{{ route('excel.expenses', request()->only(['date_from', 'date_to', 'q'])) }}">Export Excel Bulanan</a>
     </div>
 </div>

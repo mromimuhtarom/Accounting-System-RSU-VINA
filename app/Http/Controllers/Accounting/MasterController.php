@@ -124,8 +124,7 @@ class MasterController extends Controller
         $class = $this->model($type);
         $class::create($this->validateData($request, $type));
 
-        return redirect()
-            ->route('accounting.master.index', $type)
+        return \App\Support\ListNavigation::redirect('accounting.master.index', $type)
             ->with('success', 'Master data berhasil ditambahkan.');
     }
 

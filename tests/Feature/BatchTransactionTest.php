@@ -8,6 +8,36 @@ use Illuminate\Support\Facades\{DB, Event, Storage};
 
 class BatchTransactionTest extends ExpenseAccessTest
 {
+    public function test_single_batch_and_grouped_add_return_to_the_originating_filter(): void
+    {
+        $filters = ['date_from' => '2026-08-01', 'date_to' => '2026-08-31',
+            'sort_table' => 'receipts', 'sort' => 'amount', 'direction' => 'desc', 'page' => 2];
+        $list = route('cashier.receipts.index', $filters);
+        $context = ['_list' => ['route' => 'cashier.receipts.index', 'query' => $filters]];
+        $single = route('cashier.receipts.create', $context);
+        $batch = route('cashier.receipts.create', ['multiple' => 1] + $context);
+        $grouped = route('cashier.receipts.create', ['multiple' => 1, 'grouped' => 1] + $context);
+        $store = route('cashier.receipts.store', $context);
+
+        $this->get($list)->assertOk()->assertSee($single);
+        $this->get($single)->assertOk()->assertSee($batch)->assertSee($grouped)->assertSee($store)->assertSee($list);
+        $this->post($store, $this->receiptRow(['transaction_date' => '2026-08-03', 'notes' => 'Satu']))
+            ->assertSessionHasNoErrors()->assertRedirect($list);
+        $this->get($batch)->assertOk()->assertSee($single)->assertSee($store)->assertSee($list);
+        $this->get($grouped)->assertOk()->assertSee('name="common[chart_account_id]"', false)->assertSee($store);
+        $this->post($store, ['rows' => [
+            $this->receiptRow(['transaction_date' => '2026-08-03', 'notes' => 'Baris A']),
+            $this->receiptRow(['transaction_date' => '2026-08-03', 'notes' => 'Baris B']),
+        ]])->assertSessionHasNoErrors()->assertRedirect($list);
+
+        $common = $this->receiptRow(['transaction_date' => '2026-08-03']);
+        unset($common['notes'], $common['amount']);
+        $this->post($store, ['common' => $common, 'rows' => [
+            ['notes' => 'Rincian A', 'amount' => 100], ['notes' => 'Rincian B', 'amount' => 200],
+        ]])->assertSessionHasNoErrors()->assertRedirect($list);
+        $this->assertDatabaseCount('receipts', 5);
+    }
+
     public function test_grouped_entry_shares_coa_and_payment_but_keeps_details_separate(): void
     {
         $account = ChartAccount::create(['code'=>'EXP-BATCH', 'name'=>'Beban Batch', 'type'=>'EXPENSE', 'normal_balance'=>'DEBIT']);

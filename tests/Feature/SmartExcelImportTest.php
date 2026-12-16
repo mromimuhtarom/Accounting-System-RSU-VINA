@@ -24,7 +24,7 @@ class SmartExcelImportTest extends ExpenseAccessTest
         auth()->user()->unsetRelation('roles');
     }
 
-    private function upload(array $rows, string $module = 'expenses', string $format = 'Xlsx', string $route = 'accounting.excel-import')
+    private function upload(array $rows, string $module = 'expenses', string $format = 'Xlsx', string $route = 'accounting.excel-import', array $query = [])
     {
         $book = new Spreadsheet;
         $book->getActiveSheet()->fromArray($rows);
@@ -32,7 +32,7 @@ class SmartExcelImportTest extends ExpenseAccessTest
         try {
             IOFactory::createWriter($book, $format)->save($path);
 
-            return $this->post(route($route, $route === 'insurance.receipts.excel-import' ? [] : ['module' => $module]), [
+            return $this->post(route($route, ($route === 'insurance.receipts.excel-import' ? [] : ['module' => $module]) + $query), [
                 'action' => 'upload', 'file' => new UploadedFile($path, 'test.'.strtolower($format), null, null, true),
             ]);
         } finally {
@@ -45,6 +45,33 @@ class SmartExcelImportTest extends ExpenseAccessTest
     private function expenseRows(): array
     {
         return [['Nominal', 'Keterangan', 'Kas Bank', 'Metode Pembayaran', 'Kategori', 'Tanggal Transaksi'], ['150.000,50', 'Import uji', 'KAS', 'CASH', '5001', '25/10/2026']];
+    }
+
+    public function test_import_returns_to_filtered_list_after_preview_pagination_and_confirmation(): void
+    {
+        ChartAccount::create(['code' => '4001', 'name' => 'Pendapatan', 'type' => 'REVENUE', 'normal_balance' => 'CREDIT']);
+        $filters = ['date_from' => '2026-08-01', 'date_to' => '2026-08-31',
+            'sort_table' => 'receipts', 'sort' => 'amount', 'direction' => 'asc', 'page' => '2'];
+        $list = route('cashier.receipts.index', $filters);
+        $query = ['_list' => ['route' => 'cashier.receipts.index', 'query' => $filters]];
+        $entry = route('cashier.excel-import', ['module' => 'receipts'] + $query);
+        $this->get($list)->assertOk()->assertSee($entry);
+        $this->get($entry)->assertOk()->assertSee($list);
+
+        $rows = [['Tanggal', 'COA', 'Keterangan', 'Nominal']];
+        for ($i = 1; $i <= 21; $i++) {
+            $rows[] = ['2026-08-03', '4001', 'Penerimaan '.$i, 100 + $i];
+        }
+        $firstPage = $this->upload($rows, 'receipts', route: 'cashier.excel-import', query: $query)->assertOk()
+            ->assertSee(route('cashier.excel-import', ['module' => 'receipts', 'preview_page' => 2] + $query).'#import-preview');
+        $payload = ['token' => $firstPage->viewData('token'), 'mapping' => $firstPage->viewData('mapping')];
+        $plainEntry = route('cashier.excel-import', ['module' => 'receipts']);
+        $secondPage = $this->post($plainEntry.'?preview_page=2', $payload + ['action' => 'page', 'preview_from' => 1])
+            ->assertOk()->assertSee($entry)->assertSee($list);
+        $this->assertSame(2, $secondPage->viewData('previewPage'));
+        $this->post($plainEntry, $payload + ['action' => 'confirm', 'preview_from' => 2])
+            ->assertRedirect($list)->assertSessionHas('success', 'Impor selesai. 21 tersimpan, 0 gagal validasi, 0 dilewati atau duplikat.');
+        $this->assertDatabaseCount('receipts', 21);
     }
 
     public function test_smart_excel_cashier_can_import_both_modules(): void

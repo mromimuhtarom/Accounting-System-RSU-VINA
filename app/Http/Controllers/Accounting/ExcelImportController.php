@@ -8,6 +8,7 @@ use App\Models\Receipt;
 use App\Services\AutomaticJournalService;
 use App\Services\InsuranceExcel;
 use App\Services\SmartExcelImport;
+use App\Support\ListNavigation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +58,10 @@ class ExcelImportController extends Controller
         if ($draftKey && $request->isMethod('get') && $request->boolean('resume')) {
             $batch = $draftToken ? $store->get('excel-import:'.$draftToken) : null;
             if (!$batch || $batch['user'] !== $request->user()->id || $batch['module'] !== $module || ($batch['scope'] ?? null) !== $scope) {
-                return redirect()->to($request->url())->with('import_notice', 'Draf impor tidak tersedia atau sudah kedaluwarsa. Silakan unggah Excel kembali.');
+                return redirect()->to($request->fullUrlWithoutQuery('resume'))->with('import_notice', 'Draf impor tidak tersedia atau sudah kedaluwarsa. Silakan unggah Excel kembali.');
+            }
+            if (ListNavigation::context() === null && isset($batch['listContext'])) {
+                $request->query->set('_list', $batch['listContext']);
             }
             $action = 'resume';
             $token = $draftToken;
@@ -116,7 +120,8 @@ class ExcelImportController extends Controller
                 }
                 $mapping = $service->infer($headers, $rows, $module);
                 $token = (string) Str::uuid();
-                $batch = ['user' => $request->user()->id, 'module' => $module, 'scope' => $scope, 'rows' => $rows, 'headers' => $headers, 'mapping' => $mapping, 'sources' => $sources, 'ignoredSheets' => $ignoredSheets, 'defaults' => $defaults];
+                $batch = ['user' => $request->user()->id, 'module' => $module, 'scope' => $scope, 'rows' => $rows, 'headers' => $headers, 'mapping' => $mapping, 'sources' => $sources, 'ignoredSheets' => $ignoredSheets, 'defaults' => $defaults,
+                    'listContext' => ListNavigation::context()];
             } else {
                 // Keep large previews below PHP's max_input_vars limit.
                 foreach (['overrides', 'skip'] as $field) {
@@ -148,6 +153,9 @@ class ExcelImportController extends Controller
                 $token = $request->string('token')->toString();
                 $batch = $store->get('excel-import:'.$token);
                 abort_unless($batch && $batch['user'] === $request->user()->id && $batch['module'] === $module && ($batch['scope'] ?? null) === $scope, 419, 'Sesi impor kedaluwarsa. Unggah kembali.');
+                if (ListNavigation::context() === null && isset($batch['listContext'])) {
+                    $request->query->set('_list', $batch['listContext']);
+                }
                 $rows = $batch['rows'];
                 $headers = $batch['headers'];
                 $sources = $batch['sources'] ?? [];
@@ -233,6 +241,13 @@ class ExcelImportController extends Controller
                 }
             }
         }
+        if ($result !== null && ListNavigation::context() !== null) {
+            $message = sprintf('Impor selesai. %d tersimpan, %d gagal validasi, %d dilewati atau duplikat.',
+                $result['success'], $result['failed'], $result['skipped']);
+
+            return ListNavigation::redirect($returnRoute)->with($result['failed'] ? 'import_warning' : 'success', $message);
+        }
+
         if ($token && !$result) {
             $masters = $service->masters($module);
             $signature ??= $this->signature($mapping, $overrides, $paged);

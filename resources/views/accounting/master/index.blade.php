@@ -49,7 +49,7 @@
 @if($canManageMaster)
 <div class="card">
     <h3>{{ $form ? 'Edit Data' : 'Tambah Data' }}</h3>
-    <form method="POST" action="{{ $form ? \App\Support\ListNavigation::action('accounting.master.update', [$type, $form->id]) : route('accounting.master.store', $type) }}">
+    <form method="POST" action="{{ $form ? \App\Support\ListNavigation::action('accounting.master.update', [$type, $form->id]) : \App\Support\ListNavigation::action('accounting.master.store', $type) }}">
         @csrf
         @if($form) @method('PUT') @endif
         <div class="form-grid">

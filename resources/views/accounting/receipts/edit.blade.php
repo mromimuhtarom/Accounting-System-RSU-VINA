@@ -23,6 +23,7 @@
                     @endforeach
                 </select>
             </div>
+            @include('transactions.receipt-edit-classification')
             <div class="field"><label for="receipt-amount">Jumlah penerimaan</label><input id="receipt-amount" type="number" min="0.01" step="0.01" name="amount" value="{{ old('amount', $receipt->amount) }}" required></div>
             <div class="field" style="grid-column:1/-1">@include('transactions.description-picker', ['descriptionField'=>'notes'])
 <label for="receipt-notes">Keterangan (termasuk nama pasien jika ada)</label><textarea id="receipt-notes" name="notes" maxlength="1000" required>{{ old('notes', $receipt->notes) }}</textarea></div>

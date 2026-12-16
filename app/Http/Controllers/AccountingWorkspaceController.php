@@ -35,7 +35,7 @@ class AccountingWorkspaceController extends Controller
     {
         $journal = $service->post($request->validated(), $request->user()->id);
 
-        return redirect()->route('reports.financial-ledger', ['account' => $request->integer('debit_account_id'), 'as_of' => $request->input('journal_date')])->with('success', 'Pencatatan nonkas terposting sebagai '.$journal->journal_no.'. Permintaan berulang tidak membuat jurnal kedua.');
+        return \App\Support\ListNavigation::redirect('reports.financial-ledger', ['account' => $request->integer('debit_account_id'), 'as_of' => $request->input('journal_date')])->with('success', 'Pencatatan nonkas terposting sebagai '.$journal->journal_no.'. Permintaan berulang tidak membuat jurnal kedua.');
     }
 
     public function analysis(Request $request, AccountingAnalysis $analysis)

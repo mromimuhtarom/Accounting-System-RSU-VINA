@@ -37,7 +37,7 @@ class ReceiptController extends Controller
     public function create()
     {
         return view(request()->boolean('multiple') ? 'transactions.batch' : 'cashier.receipts.create', [
-            'module'=>'receipts', 'action'=>route($this->routePrefix().'.store'), 'singleUrl'=>route($this->routePrefix().'.create'), 'returnUrl'=>route($this->routePrefix().'.index'),
+            'module'=>'receipts', 'action'=>\App\Support\ListNavigation::action($this->routePrefix().'.store'), 'singleUrl'=>\App\Support\ListNavigation::action($this->routePrefix().'.create'), 'returnUrl'=>\App\Support\ListNavigation::url($this->routePrefix().'.index'),
             'accounts' => $this->accounts(),
             'guarantors' => $this->guarantors(),
             'routePrefix' => $this->routePrefix(),
@@ -61,8 +61,7 @@ class ReceiptController extends Controller
             return app(\App\Services\AutomaticJournalService::class)->receipt($receipt, $request->user()->id);
         });
 
-        return redirect()
-            ->route($this->routePrefix() . '.index')
+        return \App\Support\ListNavigation::redirect($this->routePrefix() . '.index')
             ->with('success', $posted ? 'Penerimaan tersimpan dan jurnal otomatis terposting.' : 'Penerimaan tersimpan; jurnal menunggu kelengkapan pemetaan akun dan metode pembayaran.');
     }
 
@@ -137,7 +136,7 @@ class ReceiptController extends Controller
             'amount' => ['required', 'numeric', 'gt:0'],
             'guarantor_id' => [$this->isInsurance() ? 'required' : 'nullable', 'integer',
                 ...($mastersResolved ? [] : [$this->isInsurance() ? Rule::exists('guarantors','id')->whereIn('category', Guarantor::INSURANCE_CATEGORIES) : 'exists:guarantors,id'])],
-            'service_type' => ['nullable', 'in:RAWAT_JALAN,RAWAT_INAP,MCU,LAINNYA'],
+            'service_type' => ['nullable', Rule::in(array_keys(Receipt::SERVICE_TYPES))],
         ]);
     }
 
@@ -146,7 +145,7 @@ class ReceiptController extends Controller
         return ChartAccount::where('is_active', true)
             ->where('type', 'REVENUE')
             ->orderBy('code')
-            ->get();
+            ->get(['id', 'code', 'name']);
     }
 
     private function isInsurance(): bool
@@ -163,6 +162,6 @@ class ReceiptController extends Controller
     {
         $query = Guarantor::query();
         if ($this->isInsurance()) $query->whereIn('category', Guarantor::INSURANCE_CATEGORIES);
-        return $query->orderBy('name')->get();
+        return $query->orderBy('name')->get(['id', 'name']);
     }
 }
